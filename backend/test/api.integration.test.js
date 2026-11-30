@@ -325,13 +325,15 @@ describe('API', { skip: !enabled && 'Set TEST_MONGODB_URI to run the integration
     assert.deepEqual((await request.delete(`/api/v1/sellers/${sellerId}/follow`).set(as('other'))).body.data, { following: false, followers: 1 })
   })
 
-  test('price insight, ads by id and ads per city', async () => {
+  test('price insight, ads by id and ads per city', async (t) => {
     assert.equal((await request.get(`/api/v1/listings/${listingId}/price-insight`)).body.data, null, 'one ad is not enough to judge')
     const base = await Listing.findById(listingId).lean()
     const copies = await Listing.insertMany([60000, 65000, 70000, 75000, 80000].map((price, i) => ({
       seller: base.seller, categoryId: base.categoryId, categoryPath: base.categoryPath, listingType: 'sale', title: `Toyota Camry 2020 number ${i}`,
       description: base.description, price, city: 'Riyadh', district: 'Al Malqa', attributes: { ...base.attributes, year: 2020 }, status: 'published', publishedAt: new Date(),
     })))
+    // Removed even if a check fails, so later tests see the usual ads
+    t.after(() => Listing.deleteMany({ _id: { $in: copies.map((c) => c._id) } }))
     const insight = await request.get(`/api/v1/listings/${listingId}/price-insight`)
     assert.equal(insight.status, 200)
     assert.equal(insight.body.data.typicalPrice, 70000)
@@ -348,20 +350,18 @@ describe('API', { skip: !enabled && 'Set TEST_MONGODB_URI to run the integration
     const cities = await request.get('/api/v1/search/cities')
     assert.deepEqual(cities.body.data, [{ city: 'Riyadh', count: 6 }])
     assert.deepEqual((await request.get('/api/v1/search/cities?category=property')).body.data, [])
-
-    await Listing.deleteMany({ _id: { $in: copies.map((c) => c._id) } })
   })
 
-  test('the price can be marked negotiable', async () => {
+  test('the price can be marked negotiable', async (t) => {
     const draft = await request.post('/api/v1/listings').set(as('seller')).send({
       categoryId: cars._id.toString(), listingType: 'sale', title: 'Honda Accord 2019 clean', description: 'Second owner, regular service, new tyres fitted last month.',
       price: 45000, negotiable: true, city: 'Jeddah', district: 'Al Rawdah', attributes: { make: 'Honda', model: 'Accord', year: 2019, mileage: 90000, transmission: 'Automatic', condition: 'Used' },
     })
     assert.equal(draft.status, 201)
+    t.after(() => Listing.deleteOne({ _id: draft.body.data.id }))
     assert.equal(draft.body.data.negotiable, true)
     const edited = await request.patch(`/api/v1/listings/${draft.body.data.id}`).set(as('seller')).send({ price: 44000 })
     assert.equal(edited.body.data.negotiable, true, 'an edit keeps the setting unless it is changed')
-    await Listing.deleteOne({ _id: draft.body.data.id })
   })
 
   test('sellers see how many of their ads are in each status', async () => {

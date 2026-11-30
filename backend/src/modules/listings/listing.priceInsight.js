@@ -62,5 +62,6 @@ export const summarizePrices = (prices, price) => {
     typicalPrice: typical,
     low: prices[Math.floor(prices.length * 0.25)],
     high: prices[Math.min(prices.length - 1, Math.floor(prices.length * 0.75))],
+    sampleSize: prices.length,
   }
 }

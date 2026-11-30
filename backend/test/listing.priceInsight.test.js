@@ -22,8 +22,9 @@ describe('price insight', () => {
   })
 
   test('reports the middle half of prices', () => {
-    const { low, high } = summarizePrices(prices, 51000)
+    const { low, high, sampleSize } = summarizePrices(prices, 51000)
     assert.equal(low, 45000)
     assert.equal(high, 55000)
+    assert.equal(sampleSize, 6)
   })
 })
