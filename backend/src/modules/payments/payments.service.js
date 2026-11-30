@@ -1,5 +1,5 @@
 import { env } from '../../config/env.js'
-import { sendMail } from '../../services/mail.service.js'
+import { escapeHtml, sendMail } from '../../services/mail.service.js'
 import { notify } from '../../services/notification.service.js'
 import { paymentsAvailable, stripe } from '../../services/stripe.service.js'
 import ApiError from '../../utils/ApiError.js'
@@ -86,12 +86,11 @@ const featureListing = (listingId, days) => Listing.findOneAndUpdate(
   { returnDocument: 'after', updatePipeline: true }
 )
 
-const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const money = (halalas, currency) => `${(halalas / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency.toUpperCase()}`
 const dateText = (date) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Riyadh' })
 
-/** Emails the paid invoice; a failed email never undoes the payment, and the time it went out is recorded */
-const sendInvoice = async (payment, user, listing) => {
+/** The paid invoice as an email (subject, plain text and HTML); also used for the copy sellers open from their account */
+export const buildInvoice = (payment, user, listingTitle) => {
   const total = money(payment.amount, payment.currency)
   const item = `Featured ad for ${payment.days} days`
   const rows = [
@@ -99,29 +98,29 @@ const sendInvoice = async (payment, user, listing) => {
     ['Date paid', dateText(payment.paidAt)],
     ['Billed to', `${user.name} (${user.email})`],
     ['Payment method', 'Card, through Stripe'],
-    ['Payment reference', payment.stripePaymentIntentId ?? payment.id],
+    ['Payment reference', payment.stripePaymentIntentId ?? payment._id.toString()],
   ]
-  try {
-    await sendMail({
-      to: user.email,
-      subject: `Invoice ${payment.invoiceNumber}: payment received`,
-      text: [
-        `Hi ${user.name},`,
-        '',
-        'Thank you, we received your payment. Our team will check your ad and start the promotion soon; we will let you know when it is live.',
-        '',
-        ...rows.map(([label, value]) => `${label}: ${value}`),
-        '',
-        `${item}: "${listing.title}"`,
-        `Total paid: ${total}`,
-        '',
-        'If the promotion is not approved, the full amount is refunded to your card.',
-        '',
-        'Finovo Souq',
-      ].join('\n'),
-      html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1f1d2b">
+  const refunded = payment.status === 'refunded'
+  const note = refunded ? 'This payment was refunded in full to your card.' : 'If the promotion is not approved, the full amount is refunded to your card.'
+  return {
+    subject: `Invoice ${payment.invoiceNumber}: payment received`,
+    text: [
+      `Hi ${user.name},`,
+      '',
+      'Thank you, we received your payment. Our team will check your ad and start the promotion soon; we will let you know when it is live.',
+      '',
+      ...rows.map(([label, value]) => `${label}: ${value}`),
+      '',
+      `${item}: "${listingTitle}"`,
+      `Total paid: ${total}`,
+      '',
+      note,
+      '',
+      'Finovo Souq',
+    ].join('\n'),
+    html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1f1d2b">
   <h2 style="color:#6c47ff;margin:0 0 4px">Finovo Souq</h2>
-  <p style="margin:0 0 20px;color:#6b6b80">Invoice &middot; <strong style="color:#1a7f4b">PAID</strong></p>
+  <p style="margin:0 0 20px;color:#6b6b80">Invoice &middot; <strong style="color:${refunded ? '#b54708' : '#1a7f4b'}">${refunded ? 'REFUNDED' : 'PAID'}</strong></p>
   <p>Hi ${escapeHtml(user.name)},</p>
   <p>Thank you, we received your payment. Our team will check your ad and start the promotion soon; we will let you know when it is live.</p>
   <table style="width:100%;border-collapse:collapse;margin:20px 0;font-size:14px">
@@ -129,12 +128,18 @@ const sendInvoice = async (payment, user, listing) => {
   </table>
   <table style="width:100%;border-collapse:collapse;font-size:14px">
     <tr style="background:#f4f2ff"><th style="padding:10px;text-align:left">Item</th><th style="padding:10px;text-align:right">Amount</th></tr>
-    <tr><td style="padding:10px;border-bottom:1px solid #eaeaf0">${item}<br><span style="color:#6b6b80">${escapeHtml(listing.title)}</span></td><td style="padding:10px;text-align:right;border-bottom:1px solid #eaeaf0">${total}</td></tr>
+    <tr><td style="padding:10px;border-bottom:1px solid #eaeaf0">${item}<br><span style="color:#6b6b80">${escapeHtml(listingTitle)}</span></td><td style="padding:10px;text-align:right;border-bottom:1px solid #eaeaf0">${total}</td></tr>
     <tr><td style="padding:10px;text-align:right"><strong>Total paid</strong></td><td style="padding:10px;text-align:right"><strong>${total}</strong></td></tr>
   </table>
-  <p style="color:#6b6b80;font-size:13px;margin-top:24px">If the promotion is not approved, the full amount is refunded to your card.</p>
+  <p style="color:#6b6b80;font-size:13px;margin-top:24px">${note}</p>
 </div>`,
-    })
+  }
+}
+
+/** Emails the paid invoice; a failed email never undoes the payment, and the time it went out is recorded */
+const sendInvoice = async (payment, user, listing) => {
+  try {
+    await sendMail({ to: user.email, ...buildInvoice(payment, user, listing.title) })
     await Payment.updateOne({ _id: payment._id }, { $set: { invoiceSentAt: new Date() } })
   } catch {
     logger.warn('invoice email not sent', { paymentId: payment.id })
@@ -156,7 +161,7 @@ const refund = async (payment) => {
  * Records a paid Checkout session exactly once; safe to call from the webhook and the return page at the same time.
  * The ad is not featured yet: an admin approves the promotion first. The seller gets an invoice by email.
  */
-export const fulfilCheckoutSession = async (session) => {
+const fulfilCheckoutSession = async (session) => {
   if (session.payment_status !== 'paid') return null
   const payment = await Payment.findOne({ stripeSessionId: session.id })
   if (!payment) {

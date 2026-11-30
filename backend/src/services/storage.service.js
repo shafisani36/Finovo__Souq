@@ -6,7 +6,7 @@ import { env } from '../config/env.js'
 import ApiError from '../utils/ApiError.js'
 
 const ROOT = path.resolve(env.UPLOAD_DIR)
-export const FILES_ROUTE = '/api/v1/files'
+const FILES_ROUTE = '/api/v1/files'
 const SIGNED_URL_TTL_SECONDS = 60 * 60
 
 // Separate key, so a leaked media link can never be used to forge login tokens
@@ -90,3 +90,39 @@ export const resolveSignedFile = (key, expires, signature) => {
 }
 
 export const PUBLIC_DIR = path.join(ROOT, 'public')
+
+export const LISTING_PHOTO_FOLDER = 'private/listings'
+const LISTING_PHOTO_NAME = /^[0-9a-f-]{36}\.webp$/
+
+/**
+ * Ad photos are private files. A live ad's photos have a plain link that only works while the ad is live;
+ * the owner and admins see photos of other ads through short-lived signed links.
+ * Photos saved before this change still sit in the public folder and keep their old link.
+ */
+export const listingPhotoUrl = (key, adIsLive) => {
+  if (!key) return null
+  if (key.startsWith('public/')) return publicUrl(key)
+  return adIsLive ? `${FILES_ROUTE}/listings/${path.basename(key)}` : signedUrl(key)
+}
+
+/** The private file behind a live-ad photo link, or null for a name that is not one of ours */
+export const listingPhotoKey = (fileName) => (LISTING_PHOTO_NAME.test(fileName) ? `${LISTING_PHOTO_FOLDER}/${fileName}` : null)
+
+/** Moves a stored file to a new key; a move cut short earlier (file already there) counts as done */
+export const moveFile = async (fromKey, toKey) => {
+  const from = absolutePath(fromKey)
+  const to = absolutePath(toKey)
+  if (!from || !to) throw new Error('Invalid file key')
+  await fs.mkdir(path.dirname(to), { recursive: true })
+  try {
+    await fs.rename(from, to)
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    await fs.access(to)
+  }
+}
+
+export const absolutePath = (key) => {
+  const filePath = path.join(ROOT, key)
+  return filePath.startsWith(ROOT + path.sep) ? filePath : null
+}

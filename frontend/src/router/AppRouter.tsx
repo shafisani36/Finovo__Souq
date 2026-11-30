@@ -38,6 +38,11 @@ const CategoriesPage = page(() => import('../pages/admin/CategoriesPage'), 'Cate
 const SettingsPage = page(() => import('../pages/admin/SettingsPage'), 'SettingsPage');
 const PromotionsPage = page(() => import('../pages/admin/PromotionsPage'), 'PromotionsPage');
 const StoresPage = page(() => import('../pages/admin/StoresPage'), 'StoresPage');
+const FollowingPage = page(() => import('../pages/account/FollowingPage'), 'FollowingPage');
+const ComparePage = page(() => import('../pages/public/ComparePage'), 'ComparePage');
+const MapPage = page(() => import('../pages/public/MapPage'), 'MapPage');
+const MyPaymentsPage = page(() => import('../pages/account/MyPaymentsPage'), 'MyPaymentsPage');
+const ChatsPage = page(() => import('../pages/admin/ChatsPage'), 'ChatsPage');
 const MyStorePage = page(() => import('../pages/account/MyStorePage'), 'MyStorePage');
 const UserDashboardPage = page(() => import('../pages/account/UserDashboardPage'), 'UserDashboardPage');
 const MyListingsPage = page(() => import('../pages/account/MyListingsPage'), 'MyListingsPage');
@@ -65,6 +70,8 @@ export function AppRouter() {
                     <Route path="search" element={<BrowsePage />} />
                     <Route path="listings/:id" element={<ListingDetailPage />} />
                     <Route path="sellers/:id" element={<SellerProfilePage />} />
+                    <Route path="compare" element={<ComparePage />} />
+                    <Route path="map" element={<MapPage />} />
                     <Route path="stores/:slug" element={<StorePage />} />
                     <Route path="about" element={<AboutPage />} />
                     <Route path="faq" element={<FaqPage />} />
@@ -102,6 +109,7 @@ export function AppRouter() {
                     <Route path="promotions" element={<PromotionsPage />} />
                     <Route path="users" element={<UsersPage />} />
                     <Route path="stores" element={<StoresPage />} />
+                    <Route path="chats" element={<ChatsPage />} />
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="profile" element={<ProfilePage />} />
                   </Route>
@@ -121,7 +129,9 @@ export function AppRouter() {
                     <Route path="listings/new" element={<PostAdPage />} />
                     <Route path="listings/:id/edit" element={<PostAdPage />} />
                     <Route path="store" element={<MyStorePage />} />
+                    <Route path="payments" element={<MyPaymentsPage />} />
                     <Route path="saved" element={<SavedPage />} />
+                    <Route path="following" element={<FollowingPage />} />
                     <Route path="messages" element={<MessagesPage />} />
                     <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="profile" element={<ProfilePage />} />

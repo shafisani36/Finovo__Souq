@@ -22,7 +22,10 @@ export function useNavCounters(role: UserRole, userId: string | undefined): NavC
       const [notifications, extra] = await Promise.allSettled([
         notificationsService.list(),
         role === 'admin'
-          ? adminService.moderationQueue({ status: 'pending_review' }).then((r) => ({ pendingReview: r.total }))
+          ? Promise.all([adminService.moderationQueue({ status: 'pending_review' }), adminService.conversations({ view: 'review' })]).then(([ads, chats]) => ({
+              pendingReview: ads.total,
+              chatsToReview: chats.total,
+            }))
           : conversationsService.list().then((list) => ({ unreadMessages: list.reduce((sum, c) => sum + c.unreadCount, 0) })),
       ]);
       if (!active) return;

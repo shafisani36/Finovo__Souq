@@ -10,6 +10,8 @@ import './styles/pages.css';
 import './styles/marketing.css';
 import './styles/chat.css';
 import './styles/categories.css';
+import './styles/admin.css';
+import './styles/features.css';
 import './styles/rtl.css';
 
 applyDocumentLanguage();

@@ -1,14 +1,27 @@
 import { apiClient } from '../api/client';
 import { endpoints } from '../api/endpoints';
-import type { Listing, ListingAvailability, ListingDraftPayload, ListingReport, ListingSearchParams, Paginated, ReportReason, SellerSummary } from '../types';
+import type { CityCount, Listing, ListingAvailability, ListingDraftPayload, ListingReport, ListingSearchParams, ListingStatus, Paginated, PriceInsight, ReportReason, SellerProfile } from '../types';
 
 export const listingsService = {
   search(params: ListingSearchParams, signal?: AbortSignal): Promise<Paginated<Listing>> {
     return apiClient.get<Paginated<Listing>>(endpoints.listings.search, { params: { ...params }, signal, skipAuth: true });
   },
 
-  sellerProfile(sellerId: string): Promise<SellerSummary> {
-    return apiClient.get<SellerSummary>(endpoints.sellers.profile(sellerId), { skipAuth: true });
+  /** Sent with the session when there is one, so the page knows whether the viewer follows the seller */
+  sellerProfile(sellerId: string): Promise<SellerProfile> {
+    return apiClient.get<SellerProfile>(endpoints.sellers.profile(sellerId));
+  },
+  /** Live ads in the order of the ids; ads that are gone are left out. Does not count as views */
+  byIds(ids: string[]): Promise<Listing[]> {
+    if (!ids.length) return Promise.resolve([]);
+    return apiClient.get<Listing[]>(endpoints.listings.byIds, { params: { ids: ids.join(',') }, skipAuth: true });
+  },
+  priceInsight(id: string): Promise<PriceInsight | null> {
+    return apiClient.get<PriceInsight | null>(endpoints.listings.priceInsight(id), { skipAuth: true });
+  },
+  /** Live ads per city, optionally in one category */
+  cities(category?: string): Promise<CityCount[]> {
+    return apiClient.get<CityCount[]>(endpoints.listings.cities, { params: { category }, skipAuth: true });
   },
 
   getById(id: string): Promise<Listing> {
@@ -17,6 +30,11 @@ export const listingsService = {
 
   mine(params: { status?: string; page?: number } = {}): Promise<Paginated<Listing>> {
     return apiClient.get<Paginated<Listing>>(endpoints.listings.mine, { params });
+  },
+
+  /** How many of my ads are in each status, and their views added up */
+  mineSummary(): Promise<{ byStatus: Partial<Record<ListingStatus, number>>; views: number }> {
+    return apiClient.get<{ byStatus: Partial<Record<ListingStatus, number>>; views: number }>(endpoints.listings.mineSummary);
   },
 
   createDraft(payload: ListingDraftPayload): Promise<Listing> {

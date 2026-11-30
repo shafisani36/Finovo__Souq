@@ -11,11 +11,13 @@ import Listing from '../listings/listing.model.js'
 import Notification from '../notifications/notification.model.js'
 import { SavedListing, SavedSearch } from '../saved/saved.model.js'
 import Store from '../stores/store.model.js'
+import Follow from '../follows/follow.model.js'
+import Review from '../reviews/review.model.js'
 import User from './user.model.js'
 
 /**
  * Deletes an account the way the privacy policy promises: personal details are erased, ads are taken
- * offline with their photos, the person's chat messages and files are removed, and every session ends.
+ * offline with their photos, the person's chat messages, files, reviews and follows are removed, and every session ends.
  * The account record stays as "Deleted user" so the other side of a conversation and the audit log still make sense.
  */
 export const deleteAccount = async (user) => {
@@ -34,6 +36,9 @@ export const deleteAccount = async (user) => {
     SavedListing.deleteMany({ user: userId }),
     SavedSearch.deleteMany({ user: userId }),
     Notification.deleteMany({ user: userId }),
+    Follow.deleteMany({ $or: [{ follower: userId }, { seller: userId }] }),
+    // Reviews are the person's own words, so they go with the account
+    Review.deleteMany({ reviewer: userId }),
   ])
 
   const files = [...listings.flatMap((l) => l.photos.map((p) => p.key)), ...messages.map((m) => m.attachment.key), user.avatarKey, store?.logoKey].filter(Boolean)

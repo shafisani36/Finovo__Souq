@@ -25,3 +25,6 @@ export const sendMail = async ({ to, subject, text, html }) => {
     throw new ApiError(503, 'We could not send the email. Please try again in a few minutes.')
   }
 }
+
+/** Makes text safe to place inside an email's HTML */
+export const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])

@@ -7,12 +7,15 @@ import {
   LayoutDashboard,
   ListChecks,
   MessageSquare,
+  MessagesSquare,
   PlusCircle,
+  Receipt,
   Search,
   Settings,
   Sparkles,
   Store,
   ShieldCheck,
+  UserCheck,
   UserCog,
   Users,
   type LucideIcon,
@@ -25,7 +28,7 @@ export interface NavItem {
   to: string;
   icon: LucideIcon;
   /** Key used to show a live counter next to the item */
-  badgeKey?: 'pendingReview' | 'unreadMessages' | 'unreadNotifications';
+  badgeKey?: 'pendingReview' | 'chatsToReview' | 'unreadMessages' | 'unreadNotifications';
 }
 
 export interface NavGroup {
@@ -53,6 +56,7 @@ export const NAVIGATION: Record<UserRole, NavGroup[]> = {
       items: [
         { label: t('Users'), to: '/admin/users', icon: Users },
         { label: t('Stores'), to: '/admin/stores', icon: Store },
+        { label: t('Chat monitoring'), to: '/admin/chats', icon: MessagesSquare, badgeKey: 'chatsToReview' },
       ],
     },
     {
@@ -73,6 +77,7 @@ export const NAVIGATION: Record<UserRole, NavGroup[]> = {
         { label: t('My ads'), to: '/account/listings', icon: ListChecks },
         { label: t('Post an ad'), to: '/account/listings/new', icon: PlusCircle },
         { label: t('My store'), to: '/account/store', icon: Store },
+        { label: t('Payments'), to: '/account/payments', icon: Receipt },
       ],
     },
     {
@@ -80,6 +85,7 @@ export const NAVIGATION: Record<UserRole, NavGroup[]> = {
       items: [
         { label: t('Browse ads'), to: '/search', icon: Search },
         { label: t('Saved ads'), to: '/account/saved', icon: Heart },
+        { label: t('Following'), to: '/account/following', icon: UserCheck },
         { label: t('Messages'), to: '/account/messages', icon: MessageSquare, badgeKey: 'unreadMessages' },
       ],
     },

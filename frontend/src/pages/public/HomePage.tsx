@@ -18,6 +18,8 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { categoriesService } from '../../services/categories.service';
 import { listingsService } from '../../services/listings.service';
 import { formatNumber } from '../../utils/format';
+import { RecentlyViewed } from '../../features/browsing/RecentlyViewed';
+import { recentlyViewed } from '../../features/browsing/stored-list';
 import { t, tn } from '../../i18n';
 
 const POPULAR_SEARCHES = [
@@ -134,9 +136,7 @@ export function HomePage() {
                         <CategoryIcon icon={category.icon} size={22} strokeWidth={1.8} aria-hidden="true" />
                       </span>
                       <strong>{category.name}</strong>
-                      <span className="tabular">
-                        {tn(category.listingCount, '{count} ad', '{count} ads', { count: formatNumber(category.listingCount) })}
-                      </span>
+                      <span className="tabular">{tn(category.listingCount, '{count} ad', '{count} ads', { count: formatNumber(category.listingCount) })}</span>
                     </Link>
                   ))
               : Array.from({ length: 5 }, (_, index) => <div key={index} className="category-card skeleton" aria-hidden="true" />)}
@@ -221,6 +221,8 @@ export function HomePage() {
         </div>
       </section>
 
+      <RecentlyViewedSection />
+
       <section className="section-lg section-lg--tint" aria-labelledby="steps-title">
         <div className="container">
           <div className="section-intro section-intro--center" data-reveal>
@@ -248,5 +250,18 @@ export function HomePage() {
 
       <CtaBand />
     </>
+  );
+}
+
+/** Shown only to visitors who opened ads before, on this browser */
+function RecentlyViewedSection() {
+  const ids = recentlyViewed.useItems();
+  if (!ids.length) return null;
+  return (
+    <section className="section-lg section-lg--compact">
+      <div className="container">
+        <RecentlyViewed limit={4} />
+      </div>
+    </section>
   );
 }

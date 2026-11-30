@@ -5,7 +5,7 @@ const notificationSchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     type: {
       type: String,
-      enum: ['listing_approved', 'changes_required', 'listing_rejected', 'new_message', 'report_update', 'system', 'saved_search_match', 'price_drop', 'listing_expiring', 'listing_expired', 'listing_featured'],
+      enum: ['listing_approved', 'changes_required', 'listing_rejected', 'new_message', 'report_update', 'system', 'saved_search_match', 'price_drop', 'listing_expiring', 'listing_expired', 'listing_featured', 'new_review', 'followed_seller_ad', 'new_offer', 'offer_answered'],
       required: true,
     },
     title: { type: String, required: true },

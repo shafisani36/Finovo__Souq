@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Check, CreditCard, Search, Sparkles, X } from 'lucide-react';
+import { CalendarClock, Check, CreditCard, Hourglass, Search, Sparkles, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getErrorMessage } from '../../api/errors';
 import { PageHeader } from '../../components/dashboard/PageHeader';
@@ -7,8 +7,10 @@ import { ListingImage } from '../../components/listings/ListingImage';
 import { Badge, type BadgeTone } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { TextareaField } from '../../components/ui/Field';
+import { MiniStat } from '../../components/ui/MiniStat';
 import { Modal } from '../../components/ui/Modal';
 import { Pagination } from '../../components/ui/Pagination';
+import { Panel } from '../../components/ui/Panel';
 import { Select } from '../../components/ui/Select';
 import { EmptyState, ErrorState, SkeletonBlock } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast-context';
@@ -16,8 +18,8 @@ import { useAsync } from '../../hooks/useAsync';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { adminService } from '../../services/admin.service';
-import type { Listing, Payment, PaymentStatus } from '../../types';
-import { formatDate, formatPrice } from '../../utils/format';
+import type { Listing, Paginated, Payment, PaymentStatus } from '../../types';
+import { formatDate, formatNumber, formatPrice } from '../../utils/format';
 import { t, tn } from '../../i18n';
 
 const DAY_OPTIONS = [3, 7, 14, 30].map((d) => ({ value: String(d), label: tn(d, '{count} day', '{count} days') }));
@@ -41,6 +43,9 @@ function AdRow({ listing, children }: { listing: Listing; children: ReactNode })
   );
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysLeft = (until: string) => Math.max(0, Math.ceil((new Date(until).getTime() - Date.now()) / DAY_MS));
+
 const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: BadgeTone }> = {
   paid: { label: t('Waiting for approval'), tone: 'warning' },
   approved: { label: t('Approved'), tone: 'success' },
@@ -51,9 +56,13 @@ const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: BadgeTone }> 
 };
 
 /** Paid promotions an admin must approve (ad gets featured) or reject (seller is refunded) */
-function ApprovalQueue({ onChange }: { onChange: () => void }) {
+interface ApprovalQueueProps {
+  queue: { data: Paginated<Payment> | null; error: unknown; reload: () => void };
+  onChange: () => void;
+}
+
+function ApprovalQueue({ queue, onChange }: ApprovalQueueProps) {
   const toast = useToast();
-  const queue = useAsync(() => adminService.payments({ status: 'paid', page: 1 }), []);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<Payment | null>(null);
   const [reason, setReason] = useState('');
@@ -104,32 +113,39 @@ function ApprovalQueue({ onChange }: { onChange: () => void }) {
   if (!queue.data || queue.data.items.length === 0) return null;
 
   return (
-    <section className="card promo-section">
-      <h2 className="card-title">{t('Paid, waiting for approval ({count})', { count: queue.data.total })}</h2>
-      <p className="card-subtitle">{t('The seller has paid. Approve to feature the ad from now, or reject to refund the full amount.')}</p>
-      <ul className="promo-list">
+    <Panel title={t('Paid, waiting for approval ({count})', { count: queue.data.total })} subtitle={t('The seller has paid. Approve to feature the ad from now, or reject to refund the full amount.')}>
+      <ul className="promo-queue">
         {queue.data.items.map((p) => (
-          <li key={p.id} className="promo-row">
-            <div className="promo-row__body">
-              {p.listingId ? (
-                <Link to={`/listings/${p.listingId}`} className="promo-row__title" target="_blank">
-                  {p.listingTitle ?? t('Ad')}
-                </Link>
-              ) : (
-                <span className="promo-row__title">{t('Removed ad')}</span>
-              )}
-              <span className="text-muted">
-                {t('{name} · {days} days · {amount} · {invoice} · paid {date}', {
-                  name: p.user?.name ?? t('Former member'),
-                  days: p.days,
-                  amount: formatPrice(p.amount),
-                  invoice: p.invoiceNumber,
-                  date: formatDate(p.paidAt as string),
-                })}
-              </span>
-              {p.note && <span className="text-muted">{p.note}</span>}
+          <li key={p.id} className="promo-ticket">
+            <div className="promo-ticket__top">
+              <span className="promo-ticket__amount tabular">{formatPrice(p.amount)}</span>
+              <span className="promo-ticket__days">{tn(p.days, '{count} day', '{count} days')}</span>
             </div>
-            <div className="promo-row__actions">
+            {p.listingId ? (
+              <Link to={`/listings/${p.listingId}`} className="promo-ticket__title" target="_blank">
+                <bdi>{p.listingTitle ?? t('Ad')}</bdi>
+              </Link>
+            ) : (
+              <span className="promo-ticket__title">{t('Removed ad')}</span>
+            )}
+            <dl className="promo-ticket__facts">
+              <div>
+                <dt>{t('Seller')}</dt>
+                <dd>
+                  <bdi>{p.user?.name ?? t('Former member')}</bdi>
+                </dd>
+              </div>
+              <div>
+                <dt>{t('Invoice')}</dt>
+                <dd className="tabular">{p.invoiceNumber ?? '-'}</dd>
+              </div>
+              <div>
+                <dt>{t('Paid')}</dt>
+                <dd>{formatDate(p.paidAt as string)}</dd>
+              </div>
+            </dl>
+            {p.note && <p className="promo-ticket__note">{p.note}</p>}
+            <div className="promo-ticket__actions">
               <Button size="sm" variant="success" icon={<Check size={14} />} isLoading={busyId === p.id && !rejecting} disabled={Boolean(busyId)} onClick={() => void approve(p)}>
                 {t('Approve')}
               </Button>
@@ -185,7 +201,7 @@ function ApprovalQueue({ onChange }: { onChange: () => void }) {
           placeholder={t('e.g. The photos do not meet our promotion guidelines.')}
         />
       </Modal>
-    </section>
+    </Panel>
   );
 }
 
@@ -194,12 +210,13 @@ function PaymentsSection({ version }: { version: number }) {
   const [page, setPage] = useState(1);
   const payments = useAsync(() => adminService.payments({ page }), [page, version]);
   return (
-    <section className="card promo-section">
-      <h2 className="card-title">{t('Seller payments')}</h2>
+    <Panel title={t('Seller payments')} subtitle={t('Every card payment for a promotion, newest first.')} flush>
       {payments.error ? (
         <ErrorState error={payments.error} onRetry={payments.reload} />
       ) : payments.isLoading || !payments.data ? (
-        <SkeletonBlock height={140} />
+        <div className="panel__body">
+          <SkeletonBlock height={140} />
+        </div>
       ) : payments.data.items.length === 0 ? (
         <EmptyState icon={<CreditCard size={26} />} title={t('No payments yet')} text={t('Promotions bought by sellers with a card appear here.')} />
       ) : (
@@ -237,9 +254,7 @@ function PaymentsSection({ version }: { version: number }) {
                       {p.user && <span className="table-item__meta">{p.user.email}</span>}
                     </td>
                     <td className="tabular">{p.invoiceNumber ?? '-'}</td>
-                    <td>
-                      {p.days} {t('days')}
-                    </td>
+                    <td>{tn(p.days, '{count} day', '{count} days')}</td>
                     <td className="table__num tabular">{formatPrice(p.amount)}</td>
                     <td>
                       <Badge tone={PAYMENT_STATUS[p.status].tone}>{PAYMENT_STATUS[p.status].label}</Badge>
@@ -253,7 +268,7 @@ function PaymentsSection({ version }: { version: number }) {
           <Pagination page={payments.data.page} totalPages={payments.data.totalPages} onChange={setPage} />
         </>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -268,6 +283,8 @@ export function PromotionsPage() {
   const [days, setDays] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [paymentsVersion, setPaymentsVersion] = useState(0);
+  const paidQueue = useAsync(() => adminService.payments({ status: 'paid', page: 1 }), []);
+  const endingSoon = (featured.data ?? []).filter((l) => l.featuredUntil && daysLeft(l.featuredUntil) <= 3).length;
 
   const run = async (id: string, action: () => Promise<unknown>, title: string) => {
     setBusyId(id);
@@ -315,67 +332,103 @@ export function PromotionsPage() {
         )}
       />
 
-      <ApprovalQueue
-        onChange={() => {
-          featured.reload();
-          setPaymentsVersion((v) => v + 1);
-        }}
-      />
-
-      <section className="card promo-section">
-        <h2 className="card-title">{t('Featured now')}</h2>
-        {featured.error ? (
-          <ErrorState error={featured.error} onRetry={featured.reload} />
-        ) : featured.isLoading || !featured.data ? (
-          <SkeletonBlock height={140} />
-        ) : featured.data.length === 0 ? (
-          <EmptyState icon={<Sparkles size={26} />} title={t('No featured ads')} text={t('Find a live ad below and feature it.')} />
-        ) : (
-          <ul className="promo-list">
-            {featured.data.map((l) => (
-              <AdRow key={l.id} listing={l}>
-                <span className="promo-row__until">
-                  {t('Until')} {formatDate(l.featuredUntil as string)}
-                </span>
-                {featureButton(l)}
-                <Button size="sm" icon={<X size={14} />} isLoading={busyId === `stop-${l.id}`} onClick={() => run(`stop-${l.id}`, () => adminService.stopFeature(l.id), 'Promotion stopped')}>
-                  {t('Stop')}
-                </Button>
-              </AdRow>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="card promo-section">
-        <h2 className="card-title">{t('Feature a live ad')}</h2>
-        <div className="toolbar__search promo-search">
-          <Search size={16} aria-hidden="true" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search live ads by title or seller name')} aria-label={t('Search live ads')} />
+      <div className="page-stack">
+        <div className="mini-stats">
+          <MiniStat icon={<CreditCard size={20} />} tone="warning" label={t('Paid, waiting for approval')} value={paidQueue.data ? formatNumber(paidQueue.data.total) : '-'} />
+          <MiniStat icon={<Sparkles size={20} />} tone="primary" label={t('Featured now')} value={featured.data ? formatNumber(featured.data.length) : '-'} />
+          <MiniStat icon={<Hourglass size={20} />} tone="danger" label={t('Ending in 3 days')} value={featured.data ? formatNumber(endingSoon) : '-'} hint={t('Sellers can renew from My ads')} />
         </div>
-        {q.length < 2 ? (
-          <p className="text-muted">{t('Type at least 2 letters.')}</p>
-        ) : results.error ? (
-          <ErrorState error={results.error} onRetry={results.reload} />
-        ) : results.isLoading || !results.data ? (
-          <SkeletonBlock height={140} />
-        ) : results.data.items.length === 0 ? (
-          <p className="text-muted">
-            {t('No live ads match "')}
-            {q}".
-          </p>
-        ) : (
-          <ul className="promo-list">
-            {results.data.items.map((l) => (
-              <AdRow key={l.id} listing={l}>
-                {featureButton(l)}
-              </AdRow>
-            ))}
-          </ul>
-        )}
-      </section>
 
-      <PaymentsSection version={paymentsVersion} />
+        <ApprovalQueue
+          queue={paidQueue}
+          onChange={() => {
+            featured.reload();
+            setPaymentsVersion((v) => v + 1);
+          }}
+        />
+
+        <Panel title={t('Featured now')} subtitle={t('Shown first in search and in the Featured section on the home page.')}>
+          {featured.error ? (
+            <ErrorState error={featured.error} onRetry={featured.reload} />
+          ) : featured.isLoading || !featured.data ? (
+            <SkeletonBlock height={180} />
+          ) : featured.data.length === 0 ? (
+            <EmptyState icon={<Sparkles size={26} />} title={t('No featured ads')} text={t('Find a live ad below and feature it.')} />
+          ) : (
+            <ul className="featured-grid">
+              {featured.data.map((l) => {
+                const left = daysLeft(l.featuredUntil as string);
+                return (
+                  <li key={l.id} className="featured-card">
+                    <Link to={`/listings/${l.id}`} target="_blank" className="featured-card__media">
+                      <ListingImage listing={l} iconSize={28} />
+                      <span className={`featured-card__left${left <= 3 ? ' is-soon' : ''}`}>
+                        <CalendarClock size={12} aria-hidden="true" />
+                        {tn(left, '{count} day left', '{count} days left')}
+                      </span>
+                    </Link>
+                    <div className="featured-card__body">
+                      <Link to={`/listings/${l.id}`} target="_blank" className="featured-card__title">
+                        <bdi>{l.title}</bdi>
+                      </Link>
+                      <span className="featured-card__price tabular">{formatPrice(l.price, l.listingType)}</span>
+                      <span className="featured-card__meta">
+                        <bdi>{l.seller.name}</bdi> · {t(l.city)} · {t('Until')} {formatDate(l.featuredUntil as string)}
+                      </span>
+                    </div>
+                    <div className="featured-card__actions">
+                      {featureButton(l)}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={<X size={14} />}
+                        isLoading={busyId === `stop-${l.id}`}
+                        onClick={() => run(`stop-${l.id}`, () => adminService.stopFeature(l.id), 'Promotion stopped')}
+                      >
+                        {t('Stop')}
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel
+          title={t('Feature a live ad')}
+          subtitle={t('Free for the seller. Use it for partners, launches or to make up for a problem.')}
+          actions={
+            <label className="panel-search">
+              <Search size={16} aria-hidden="true" />
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search live ads by title or seller name')} aria-label={t('Search live ads')} />
+            </label>
+          }
+        >
+          {q.length < 2 ? (
+            <p className="text-muted promo-hint">{t('Type at least 2 letters.')}</p>
+          ) : results.error ? (
+            <ErrorState error={results.error} onRetry={results.reload} />
+          ) : results.isLoading || !results.data ? (
+            <SkeletonBlock height={140} />
+          ) : results.data.items.length === 0 ? (
+            <p className="text-muted promo-hint">
+              {t('No live ads match "')}
+              {q}".
+            </p>
+          ) : (
+            <ul className="promo-list">
+              {results.data.items.map((l) => (
+                <AdRow key={l.id} listing={l}>
+                  {featureButton(l)}
+                </AdRow>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <PaymentsSection version={paymentsVersion} />
+      </div>
     </>
   );
 }

@@ -29,7 +29,8 @@ interface ApiEnvelope<T> {
   errors?: unknown;
 }
 
-const TOKEN_KEY = 'souq_access_token';
+// Older builds kept the access token in storage; it is removed on load
+const LEGACY_TOKEN_KEY = 'souq_access_token';
 const SESSION_ID_KEY = 'souq_session_id';
 const DEFAULT_TIMEOUT_MS = 15000;
 export const SESSION_EXPIRED_EVENT = 'souq:session-expired';
@@ -96,16 +97,27 @@ function toFieldErrors(errors: unknown): { fields: FieldErrors; details: string[
 }
 
 class ApiClient {
-  private accessToken: string | null = storageGet(TOKEN_KEY);
+  /**
+   * The access token lives only in memory, so a script injected into the page cannot read it from storage.
+   * After a reload the first request answers 401 and the httpOnly refresh cookie gets a new token.
+   */
+  private accessToken: string | null = null;
   private sessionId: string | null = storageGet(SESSION_ID_KEY);
   private refreshPromise: Promise<string | null> | null = null;
 
-  /** Saves what is needed to stay signed in after a reload */
+  constructor() {
+    storageSet(LEGACY_TOKEN_KEY, null);
+  }
+
   setSession(session: { accessToken: string; sessionId?: string | null } | null): void {
     this.accessToken = session?.accessToken ?? null;
     this.sessionId = session ? (session.sessionId ?? sessionIdFromToken(session.accessToken)) : null;
-    storageSet(TOKEN_KEY, this.accessToken);
     storageSet(SESSION_ID_KEY, this.sessionId);
+  }
+
+  /** True when this browser was signed in, even before the token has been refreshed after a reload */
+  hasSession(): boolean {
+    return Boolean(this.accessToken || this.sessionId);
   }
 
   getAccessToken(): string | null {
@@ -201,9 +213,7 @@ class ApiClient {
       const { fields, details } = toFieldErrors(payload?.errors);
       const hasFieldErrors = Object.keys(fields).length > 0;
       const message =
-        response.status === 400 && hasFieldErrors
-          ? t('Please check the highlighted fields.')
-          : (details[0] ?? (payload?.message ? t(payload.message) : defaultMessageForStatus(response.status)));
+        response.status === 400 && hasFieldErrors ? t('Please check the highlighted fields.') : (details[0] ?? (payload?.message ? t(payload.message) : defaultMessageForStatus(response.status)));
       throw new ApiError(message, response.status, codeForStatus(response.status), fields, { details });
     }
 

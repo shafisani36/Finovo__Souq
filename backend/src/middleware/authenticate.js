@@ -48,6 +48,8 @@ const bearerToken = (req) => {
 }
 
 const authenticate = async (req, res, next) => {
+  // Several routers share a path prefix; the token is checked once per request
+  if (req.user) return next()
   try {
     const token = bearerToken(req)
     if (!token) throw unauthorized('Authentication required')

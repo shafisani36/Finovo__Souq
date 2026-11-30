@@ -5,21 +5,23 @@ import authorize from '../../middleware/authorize.js'
 import { findCategory } from '../categories/category.tree.js'
 import { adminCategoryRouter } from '../categories/categories.routes.js'
 import { adminSettingsRouter } from '../settings/settings.routes.js'
+import adminChatRouter from '../chat/chat.admin.routes.js'
 import asyncHandler from '../../utils/asyncHandler.js'
 import ApiResponse from '../../utils/ApiResponse.js'
 import ApiError from '../../utils/ApiError.js'
-import { escapeRegex, getPagination, paginated, toText } from '../../utils/pagination.js'
+import { escapeRegex, getPagination, paginated, pick, toText } from '../../utils/pagination.js'
 import { env } from '../../config/env.js'
 import { notify } from '../../services/notification.service.js'
-import { sendMail } from '../../services/mail.service.js'
+import { escapeHtml, sendMail } from '../../services/mail.service.js'
 import { revokeAllUserSessions } from '../../services/session.service.js'
 import { disconnectUser } from '../../realtime/socket.js'
 import User from '../users/user.model.js'
 import Listing, { PUBLIC_FILTER } from '../listings/listing.model.js'
 import { toListingView, toListingViews } from '../listings/listing.view.js'
-import Report, { REPORT_STATUSES, toReportView } from '../reports/report.model.js'
+import Report, { REPORT_REASONS, REPORT_STATUSES, toReportView } from '../reports/report.model.js'
 import ModerationLog from './moderationLog.model.js'
 import { alertPriceDrop, alertSavedSearches, runInBackground } from '../alerts/alerts.service.js'
+import { alertFollowers } from '../follows/follows.routes.js'
 import { expiryDate } from '../listings/listing.expiry.js'
 import { deleteAccount } from '../users/accountDeletion.service.js'
 import Payment, { PAYMENT_STATUSES } from '../payments/payment.model.js'
@@ -48,8 +50,15 @@ const findPending = async (id) => {
 
 router.use('/categories', adminCategoryRouter)
 router.use('/settings', adminSettingsRouter)
+router.use('/conversations', adminChatRouter)
 
 /* ---------- Moderation ---------- */
+// How many ads are in each status, for the counters above the moderation list
+router.get('/moderation/counts', asyncHandler(async (req, res) => {
+  const rows = await Listing.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }])
+  res.json(new ApiResponse(200, Object.fromEntries(rows.map((r) => [r._id, r.count]))))
+}))
+
 router.get('/moderation/listings', asyncHandler(async (req, res) => {
   const status = toText(req.query.status) || 'pending_review'
   const filter = status === 'all' ? {} : { status }
@@ -89,6 +98,7 @@ router.post('/listings/:id/approve', asyncHandler(async (req, res) => {
   await notify(listing.seller, { type: 'listing_approved', title: 'Ad approved', body: `Your ad "${listing.title}" is now live.`, link: `/listings/${listing.id}` })
   const approved = listing.toObject()
   runInBackground(() => (isFirstApproval ? alertSavedSearches(approved) : alertPriceDrop(approved, previousPrice)), 'Ad alerts')
+  if (isFirstApproval) runInBackground(() => alertFollowers(approved), 'Follower alerts')
   res.json(new ApiResponse(200, await toListingView(listing), 'Ad approved'))
 }))
 
@@ -163,6 +173,12 @@ router.post('/payments/:id/reject', asyncHandler(async (req, res) => {
 }))
 
 /* ---------- Business stores ---------- */
+// How many stores are in each status, for the counters above the list
+router.get('/stores/counts', asyncHandler(async (req, res) => {
+  const rows = await Store.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }])
+  res.json(new ApiResponse(200, Object.fromEntries(STORE_STATUSES.map((status) => [status, rows.find((r) => r._id === status)?.count ?? 0]))))
+}))
+
 router.get('/stores', asyncHandler(async (req, res) => {
   const filter = STORE_STATUSES.includes(req.query.status) ? { status: req.query.status } : {}
   const q = toText(req.query.q)
@@ -183,7 +199,7 @@ const STORE_DECISIONS = {
 }
 
 router.post('/stores/:id/:decision', asyncHandler(async (req, res) => {
-  const decision = STORE_DECISIONS[req.params.decision]
+  const decision = pick(STORE_DECISIONS, req.params.decision)
   if (!decision || !isValidObjectId(req.params.id)) throw ApiError.notFound('Not found')
   const reason = toText(req.body?.reason).slice(0, 300)
   if (decision.needsReason && reason.length < 5) throw ApiError.validation({ reason: 'Tell the seller why, in a few words' })
@@ -263,14 +279,13 @@ router.post('/users/:id/approve', asyncHandler(async (req, res) => {
 
   // The seller cannot sign in yet, so email is the only way to tell them
   const loginUrl = `${env.CLIENT_URL}/login`
-  const name = user.name.replace(/[<>&"]/g, '')
   const emailSent = await sendMail({
     to: user.email,
     subject: 'Your Finovo Souq seller account is approved',
     text: `Hi ${user.name},\n\nGood news: your seller account is approved. You can now sign in and post your ads.\n\nSign in: ${loginUrl}\n\nFinovo Souq`,
     html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#1f1d2b">
   <h2 style="color:#6c47ff;margin:0 0 16px">Finovo Souq</h2>
-  <p>Hi ${name},</p>
+  <p>Hi ${escapeHtml(user.name)},</p>
   <p>Good news: your seller account is approved. You can now sign in and post your ads.</p>
   <p style="margin:24px 0"><a href="${loginUrl}" style="background:#6c47ff;color:#ffffff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Sign in</a></p>
   <p style="color:#6b6b80;font-size:13px">Every ad is checked by our team before it goes live.</p>
@@ -322,7 +337,8 @@ router.post('/users/:id/delete', asyncHandler(async (req, res) => {
 /* ---------- Moderation history ---------- */
 router.get('/history', asyncHandler(async (req, res) => {
   const filter = {}
-  if (req.query.type === 'listings') filter.listing = { $ne: null }
+  if (req.query.type === 'listings') Object.assign(filter, { listing: { $ne: null }, conversation: null })
+  if (req.query.type === 'chats') filter.conversation = { $ne: null }
   if (req.query.type === 'users') filter.user = { $ne: null }
   const pagination = getPagination(req.query, 20)
   const [entries, total] = await Promise.all([
@@ -334,8 +350,36 @@ router.get('/history', asyncHandler(async (req, res) => {
 }))
 
 /* ---------- Reports ---------- */
+const REPORT_SUMMARY_DAYS = 30
+const CLOSED_REPORT = ['resolved', 'dismissed']
+
+// Totals per status, what open reports are about, and how many arrived each day of the last 30 (UTC days)
+router.get('/reports/summary', asyncHandler(async (req, res) => {
+  const since = new Date(Date.now() - (REPORT_SUMMARY_DAYS - 1) * DAY_MS)
+  since.setUTCHours(0, 0, 0, 0)
+  const [byStatus, byReason, perDay] = await Promise.all([
+    Report.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    Report.aggregate([{ $match: { status: { $in: ['open', 'reviewing'] } } }, { $group: { _id: '$reason', count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } }]),
+    Report.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      { $group: { _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, closed: { $in: ['$status', CLOSED_REPORT] } }, count: { $sum: 1 } } },
+    ]),
+  ])
+  const counts = new Map(perDay.map((r) => [`${r._id.day}|${r._id.closed}`, r.count]))
+  const daily = Array.from({ length: REPORT_SUMMARY_DAYS }, (_, i) => {
+    const date = new Date(since.getTime() + i * DAY_MS).toISOString().slice(0, 10)
+    return { date, open: counts.get(`${date}|false`) ?? 0, closed: counts.get(`${date}|true`) ?? 0 }
+  })
+  res.json(new ApiResponse(200, {
+    byStatus: Object.fromEntries(REPORT_STATUSES.map((status) => [status, byStatus.find((r) => r._id === status)?.count ?? 0])),
+    byReason: byReason.map((r) => ({ reason: r._id, count: r.count })),
+    daily,
+  }))
+}))
+
 router.get('/reports', asyncHandler(async (req, res) => {
   const filter = REPORT_STATUSES.includes(req.query.status) ? { status: req.query.status } : {}
+  if (REPORT_REASONS.includes(req.query.reason)) filter.reason = req.query.reason
   const pagination = getPagination(req.query, 10)
   const [reports, total] = await Promise.all([
     Report.find(filter).sort({ createdAt: -1 }).skip(pagination.skip).limit(pagination.pageSize)

@@ -26,6 +26,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       if (await apiClient.refreshAccessToken()) connection.connect();
     });
 
+    // Opening the connection is the external system this effect exists for; consumers get it once it is created
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSocket(connection);
     return () => {
       connection.disconnect();

@@ -1,10 +1,12 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { BadgeCheck, Camera, Clock, ExternalLink, ShieldAlert, Store as StoreIcon } from 'lucide-react';
+import { BadgeCheck, Camera, Clock, ExternalLink, FileCheck2, MapPin, ShieldAlert, Store as StoreIcon } from 'lucide-react';
 import { ApiError, getErrorMessage } from '../../api/errors';
 import { PageHeader } from '../../components/dashboard/PageHeader';
 import { Avatar } from '../../components/ui/Avatar';
+import { Badge, type BadgeTone } from '../../components/ui/Badge';
 import { Button, ButtonLink } from '../../components/ui/Button';
 import { InputField, SelectField, TextareaField } from '../../components/ui/Field';
+import { Panel } from '../../components/ui/Panel';
 import { ErrorState, LoadingState } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast-context';
 import { SAUDI_CITIES } from '../../config/app.config';
@@ -23,21 +25,21 @@ const toForm = (store: Store | null): StorePayload => ({
   commercialRegistration: store?.commercialRegistration ?? '',
 });
 
-/** Status banner: what the seller should expect or do next */
+const STATUS_BADGE: Record<Store['status'], { label: string; tone: BadgeTone }> = {
+  pending: { label: t('Waiting for check'), tone: 'warning' },
+  verified: { label: t('Verified business'), tone: 'success' },
+  rejected: { label: t('Sent back'), tone: 'danger' },
+  suspended: { label: t('Suspended'), tone: 'danger' },
+};
+
+const STEPS = [
+  { icon: StoreIcon, title: t('Add your details'), text: t('Business name, city and a short description.') },
+  { icon: FileCheck2, title: t('We check your CR'), text: t('Usually within one working day. The number is never shown to buyers.') },
+  { icon: BadgeCheck, title: t('Get the badge'), text: t('A Verified business badge on every ad and your own store page.') },
+];
+
+/** Status banner for a store that is not verified: what the seller should expect or do next */
 function StoreStatusNote({ store }: { store: Store }) {
-  if (store.status === 'verified') {
-    return (
-      <div className="alert alert--success" role="status">
-        <BadgeCheck size={18} />
-        <span>
-          {t('Your store is live with a')} <strong>{t('Verified business')}</strong> {t('badge on all your ads.')}{' '}
-          <a href={`/stores/${store.slug}`} target="_blank" rel="noreferrer">
-            {t('View store')} <ExternalLink size={13} />
-          </a>
-        </span>
-      </div>
-    );
-  }
   if (store.status === 'pending') {
     return (
       <div className="alert alert--warning" role="status">
@@ -134,71 +136,10 @@ export function MyStorePage() {
 
   return (
     <>
-      <PageHeader
-        title={t('My store')}
-        subtitle={t('A business page for shops, showrooms and agencies, with a Verified business badge on every ad.')}
-        actions={
-          current?.status === 'verified' ? (
-            <ButtonLink to={`/stores/${current.slug}`} icon={<StoreIcon size={16} />}>
-              {t('View store')}
-            </ButtonLink>
-          ) : undefined
-        }
-      />
-      <div className="dash-grid">
-        <section className="card span-8">
-          {current ? (
-            <StoreStatusNote store={current} />
-          ) : (
-            <p className="text-secondary" style={{ marginTop: 0 }}>
-              {t(
-                'Personal sellers do not need a store: posting ads is always free. Open one if you sell as a registered business. We check your commercial registration (CR) before the page goes live; the number is never shown to buyers.',
-              )}
-            </p>
-          )}
-          <form className="form-grid store-form" onSubmit={save} noValidate>
-            <InputField label={t('Business name')} value={values.name} onChange={(e) => set({ name: e.target.value })} error={errors.name} maxLength={60} required disabled={locked} />
-            <InputField
-              label={t('Commercial registration number')}
-              inputMode="numeric"
-              value={values.commercialRegistration}
-              onChange={(e) => set({ commercialRegistration: e.target.value.replace(/[^\d\s]/g, '') })}
-              error={errors.commercialRegistration}
-              hint={t('10 digits, as on your CR certificate. Changing it sends your store for checking again.')}
-              maxLength={12}
-              required
-              disabled={locked}
-            />
-            <SelectField
-              label={t('City')}
-              value={values.city ?? ''}
-              onChange={(city) => set({ city })}
-              placeholder={t('Choose city')}
-              options={SAUDI_CITIES.map((c) => ({ value: c, label: t(c) }))}
-              disabled={locked}
-            />
-            <TextareaField
-              label={t('About your business')}
-              value={values.description}
-              onChange={(e) => set({ description: e.target.value })}
-              error={errors.description}
-              maxLength={1000}
-              rows={5}
-              hint={t('What you sell, opening hours, warranty or delivery you offer.')}
-              disabled={locked}
-              wrapperClassName="form-grid__full"
-            />
-            <div className="form-grid__full">
-              <Button type="submit" variant="primary" isLoading={saving} disabled={locked || (Boolean(current) && !form)}>
-                {current ? t('Save changes') : t('Send for verification')}
-              </Button>
-            </div>
-          </form>
-        </section>
-
-        {current && (
-          <section className="card span-4 store-logo">
-            <h2 className="card-title">{t('Logo')}</h2>
+      <PageHeader title={t('My store')} subtitle={t('A business page for shops, showrooms and agencies, with a Verified business badge on every ad.')} />
+      <div className="page-stack">
+        {current ? (
+          <section className="panel profile-hero">
             <div className="avatar-edit">
               <Avatar name={current.name} src={current.logoUrl} size="xl" />
               <button type="button" className="avatar-edit__button" onClick={() => logoInput.current?.click()} disabled={logoBusy || locked} aria-label={t('Change logo')}>
@@ -206,16 +147,105 @@ export function MyStorePage() {
               </button>
               <input ref={logoInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pickLogo} />
             </div>
-            <p className="text-muted" style={{ fontSize: 'var(--text-sm)' }}>
-              {t('Square image, JPG, PNG or WebP, up to 5 MB.')}
+            <div className="profile-hero__text">
+              <h2>
+                <bdi>{current.name}</bdi>
+              </h2>
+              <p className="profile-hero__role">
+                <Badge tone={STATUS_BADGE[current.status].tone} icon={current.status === 'verified' ? <BadgeCheck size={12} /> : undefined}>
+                  {STATUS_BADGE[current.status].label}
+                </Badge>
+              </p>
+              <p className="profile-hero__meta">
+                <span>
+                  <MapPin size={14} aria-hidden="true" />
+                  {current.city ? t(current.city) : t('City not set')}
+                </span>
+                <span>{t('Logo: square image, JPG, PNG or WebP, up to 5 MB.')}</span>
+              </p>
+            </div>
+            <div className="profile-hero__actions">
+              {current.logoUrl && (
+                <Button size="sm" variant="ghost" onClick={() => void changeLogo(() => storesService.removeLogo(), 'Logo removed')} disabled={logoBusy || locked}>
+                  {t('Remove logo')}
+                </Button>
+              )}
+              {current.status === 'verified' && (
+                <ButtonLink size="sm" to={`/stores/${current.slug}`} icon={<ExternalLink size={14} />}>
+                  {t('View store')}
+                </ButtonLink>
+              )}
+            </div>
+          </section>
+        ) : (
+          <section className="panel store-intro">
+            <p className="store-intro__lead">
+              {t(
+                'Personal sellers do not need a store: posting ads is always free. Open one if you sell as a registered business. We check your commercial registration (CR) before the page goes live; the number is never shown to buyers.',
+              )}
             </p>
-            {current.logoUrl && (
-              <button type="button" className="link-button" onClick={() => void changeLogo(() => storesService.removeLogo(), 'Logo removed')} disabled={logoBusy || locked}>
-                {t('Remove logo')}
-              </button>
-            )}
+            <ol className="store-steps">
+              {STEPS.map((step, i) => (
+                <li key={step.title}>
+                  <span className="store-steps__icon" aria-hidden="true">
+                    <step.icon size={18} />
+                  </span>
+                  <span className="store-steps__num">{i + 1}</span>
+                  <strong>{step.title}</strong>
+                  <span>{step.text}</span>
+                </li>
+              ))}
+            </ol>
           </section>
         )}
+
+        {current && current.status !== 'verified' && <StoreStatusNote store={current} />}
+
+        <form onSubmit={save} noValidate>
+          <Panel
+            title={t('Business details')}
+            subtitle={t('Shown on your store page. A new name or CR number sends the store for checking again.')}
+            actions={
+              <Button type="submit" size="sm" variant="primary" isLoading={saving} disabled={locked || (Boolean(current) && !form)}>
+                {current ? t('Save changes') : t('Send for verification')}
+              </Button>
+            }
+          >
+            <div className="form-grid">
+              <InputField label={t('Business name')} value={values.name} onChange={(e) => set({ name: e.target.value })} error={errors.name} maxLength={60} required disabled={locked} />
+              <InputField
+                label={t('Commercial registration number')}
+                inputMode="numeric"
+                value={values.commercialRegistration}
+                onChange={(e) => set({ commercialRegistration: e.target.value.replace(/[^\d\s]/g, '') })}
+                error={errors.commercialRegistration}
+                hint={t('10 digits, as on your CR certificate. Changing it sends your store for checking again.')}
+                maxLength={12}
+                required
+                disabled={locked}
+              />
+              <SelectField
+                label={t('City')}
+                value={values.city ?? ''}
+                onChange={(city) => set({ city })}
+                placeholder={t('Choose city')}
+                options={SAUDI_CITIES.map((c) => ({ value: c, label: t(c) }))}
+                disabled={locked}
+              />
+              <TextareaField
+                label={t('About your business')}
+                value={values.description}
+                onChange={(e) => set({ description: e.target.value })}
+                error={errors.description}
+                maxLength={1000}
+                rows={5}
+                hint={t('What you sell, opening hours, warranty or delivery you offer.')}
+                disabled={locked}
+                wrapperClassName="form-grid__full"
+              />
+            </div>
+          </Panel>
+        </form>
       </div>
     </>
   );

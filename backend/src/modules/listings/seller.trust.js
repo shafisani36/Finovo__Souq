@@ -1,5 +1,6 @@
 import Conversation from '../chat/conversation.model.js'
 import Store from '../stores/store.model.js'
+import { ratingSummary } from '../reviews/reviews.service.js'
 import Listing from './listing.model.js'
 
 const WINDOW_DAYS = 90
@@ -16,14 +17,15 @@ const replySpeed = (medianMs) => {
 
 /**
  * Facts a buyer can use to judge a seller, all taken from what happened on Finovo Souq:
- * ads sold, how often and how fast the seller answers new buyers in the last 90 days, and a verified store.
+ * ads sold, how often and how fast the seller answers new buyers in the last 90 days, a verified store and reviews.
  */
 export const getSellerTrust = async (sellerId) => {
   const since = new Date(Date.now() - WINDOW_DAYS * 24 * HOUR)
-  const [itemsSold, conversations, store] = await Promise.all([
+  const [itemsSold, conversations, store, rating] = await Promise.all([
     Listing.countDocuments({ seller: sellerId, status: 'published', availability: { $in: ['sold', 'rented'] } }),
     Conversation.find({ seller: sellerId, createdAt: { $gte: since } }).select('createdAt sellerRepliedAt').sort({ createdAt: -1 }).limit(200).lean(),
     Store.findOne({ owner: sellerId, status: 'verified' }).select('name slug').lean(),
+    ratingSummary(sellerId),
   ])
 
   const replyTimes = conversations
@@ -38,5 +40,6 @@ export const getSellerTrust = async (sellerId) => {
     replySpeed: enough && replyTimes.length ? replySpeed(replyTimes[Math.floor(replyTimes.length / 2)]) : null,
     // A business whose commercial registration our team has checked
     business: store ? { name: store.name, slug: store.slug } : null,
+    rating: { average: rating.average, count: rating.count },
   }
 }

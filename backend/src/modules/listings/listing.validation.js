@@ -67,5 +67,6 @@ export const validateListing = async (body, { currentCategoryId } = {}) => {
   const attributes = cleanAttributes(category, body.attributes, errors)
   if (Object.keys(errors).length) throw ApiError.validation(errors)
 
-  return { categoryId: category.id, categoryPath: category.path, listingType, title, description, price, city, district, attributes }
+  const negotiable = body.negotiable === true || body.negotiable === 'true'
+  return { categoryId: category.id, categoryPath: category.path, listingType, title, description, price, negotiable, city, district, attributes }
 }

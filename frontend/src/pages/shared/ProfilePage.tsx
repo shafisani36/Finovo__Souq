@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { BadgeCheck, CalendarDays, Camera, Mail, MapPin, Phone, Save, Trash2, Undo2 } from 'lucide-react';
+import { BadgeCheck, CalendarDays, Camera, MapPin, Pencil, Save, Trash2, Undo2, X } from 'lucide-react';
 import { ApiError, getErrorMessage } from '../../api/errors';
 import { PageHeader } from '../../components/dashboard/PageHeader';
 import { Avatar } from '../../components/ui/Avatar';
@@ -7,6 +7,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { InputField, SelectField, TextareaField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
+import { Panel } from '../../components/ui/Panel';
 import { useToast } from '../../components/ui/toast-context';
 import { SAUDI_CITIES } from '../../config/app.config';
 import { useAuth } from '../../features/auth/context/useAuth';
@@ -27,6 +28,7 @@ export function ProfilePage() {
   const [form, setForm] = useState({ name: user?.name ?? '', phone: user?.phone ?? '', city: user?.city ?? '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteReason, setDeleteReason] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -46,6 +48,7 @@ export function ProfilePage() {
     try {
       const updated = await authService.updateMe({ name: form.name.trim(), phone: normalizeSaudiPhone(form.phone), city: form.city || null });
       setUser(updated);
+      setEditing(false);
       toast.show({ title: t('Profile updated') });
     } catch (error) {
       if (error instanceof ApiError) setErrors(error.fieldErrors);
@@ -99,136 +102,177 @@ export function ProfilePage() {
       'Could not send request',
     );
 
+  const startEditing = () => {
+    setForm({ name: user.name, phone: user.phone ?? '', city: user.city ?? '' });
+    setErrors({});
+    setEditing(true);
+  };
+
+  const accountLabel = user.role === 'admin' ? ROLE_LABELS.admin : user.accountType === 'seller' ? t('Seller account') : t('Buyer account');
+
   const cancelDeletion = () => changeDeletion(() => authService.cancelDeletion(), { title: t('Deletion request cancelled') }, 'Could not cancel the request');
 
   return (
     <>
-      <PageHeader title={t('Profile and settings')} subtitle={t('Your public name and city are shown on your ads.')} />
-      <div className="dash-grid">
-        <section className="card span-4 profile-card">
-          <div className="profile-card__cover" aria-hidden="true" />
-          <div className="profile-card__head">
-            <div className="avatar-edit">
-              <Avatar name={user.name} src={user.avatarUrl} size="xl" />
-              <button type="button" className="avatar-edit__button" onClick={() => avatarInput.current?.click()} disabled={avatarBusy} aria-label={t('Change profile photo')}>
-                {avatarBusy ? <span className="btn__spinner" /> : <Camera size={15} />}
-              </button>
-              <input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pickAvatar} />
+      <PageHeader title={t('My profile')} subtitle={t('Your public name and city are shown on your ads.')} />
+      <div className="page-stack profile">
+        <section className="panel profile-hero">
+          <div className="avatar-edit">
+            <Avatar name={user.name} src={user.avatarUrl} size="xl" />
+            <button type="button" className="avatar-edit__button" onClick={() => avatarInput.current?.click()} disabled={avatarBusy} aria-label={t('Change profile photo')}>
+              {avatarBusy ? <span className="btn__spinner" /> : <Camera size={15} />}
+            </button>
+            <input ref={avatarInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pickAvatar} />
+          </div>
+          <div className="profile-hero__text">
+            <h2>
+              <bdi>{user.name}</bdi>
+            </h2>
+            <p className="profile-hero__role">
+              <Badge tone="primary">{accountLabel}</Badge>
+              {user.status === 'pending' && <Badge tone="warning">{t('Waiting for approval')}</Badge>}
+            </p>
+            <p className="profile-hero__meta">
+              <span>
+                <MapPin size={14} aria-hidden="true" />
+                {user.city ? t(user.city) : t('City not set')}
+              </span>
+              <span>
+                <CalendarDays size={14} aria-hidden="true" />
+                {t('Member since')} {formatDate(user.createdAt)}
+              </span>
+            </p>
+          </div>
+          <div className="profile-hero__actions">
+            {user.avatarUrl && (
+              <Button size="sm" variant="ghost" disabled={avatarBusy} onClick={() => void changeAvatar(() => authService.removeAvatar(), 'Profile photo removed')}>
+                {t('Remove photo')}
+              </Button>
+            )}
+            <Button size="sm" icon={<Camera size={15} />} disabled={avatarBusy} onClick={() => avatarInput.current?.click()}>
+              {user.avatarUrl ? t('Change photo') : t('Add a photo')}
+            </Button>
+          </div>
+        </section>
+
+        <form onSubmit={save} noValidate>
+          <Panel
+            title={t('Personal information')}
+            subtitle={t('Update how your name and location appear to others.')}
+            actions={
+              editing ? (
+                <>
+                  <Button size="sm" icon={<X size={15} />} onClick={() => setEditing(false)} disabled={saving}>
+                    {t('Cancel')}
+                  </Button>
+                  <Button size="sm" type="submit" variant="primary" icon={<Save size={15} />} isLoading={saving} disabled={!dirty}>
+                    {t('Save changes')}
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="primary" icon={<Pencil size={14} />} onClick={startEditing}>
+                  {t('Edit')}
+                </Button>
+              )
+            }
+          >
+            {editing ? (
+              <div className="form-grid">
+                <InputField label={t('Full name')} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} maxLength={80} autoFocus />
+                <InputField
+                  label={t('Phone number')}
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="05XXXXXXXX"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  error={errors.phone}
+                />
+                <SelectField
+                  label={t('City')}
+                  value={form.city}
+                  onChange={(city) => setForm({ ...form, city })}
+                  placeholder={t('Choose city')}
+                  options={SAUDI_CITIES.map((c) => ({ value: c, label: t(c) }))}
+                />
+              </div>
+            ) : (
+              <dl className="info-grid">
+                <div>
+                  <dt>{t('Full name')}</dt>
+                  <dd>
+                    <bdi>{user.name}</bdi>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Phone number')}</dt>
+                  <dd className={user.phone ? 'tabular' : 'is-empty'} dir={user.phone ? 'ltr' : undefined}>
+                    {user.phone ?? t('Not added')}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('City')}</dt>
+                  <dd className={user.city ? undefined : 'is-empty'}>{user.city ? t(user.city) : t('Not set')}</dd>
+                </div>
+              </dl>
+            )}
+          </Panel>
+        </form>
+
+        <Panel title={t('Sign-in and account')} subtitle={t('You sign in with this email, so it cannot be changed here.')}>
+          <dl className="info-grid">
+            <div>
+              <dt>{t('Email')}</dt>
+              <dd>
+                {user.email}
+                {user.isEmailVerified && (
+                  <Badge tone="success" icon={<BadgeCheck size={12} />}>
+                    {t('Verified')}
+                  </Badge>
+                )}
+              </dd>
             </div>
             <div>
-              <h2 className="profile-card__name">{user.name}</h2>
-              <Badge tone="primary">{ROLE_LABELS[user.role]}</Badge>
-              {user.avatarUrl && (
-                <button type="button" className="link-button" onClick={() => void changeAvatar(() => authService.removeAvatar(), 'Profile photo removed')} disabled={avatarBusy}>
-                  {t('Remove photo')}
-                </button>
-              )}
+              <dt>{t('Account type')}</dt>
+              <dd>{accountLabel}</dd>
             </div>
-          </div>
-          <ul className="profile-card__rows">
-            <li>
-              <span className="profile-card__icon">
-                <Phone size={16} />
-              </span>
-              <span className="profile-card__text">
-                <span>{t('Phone')}</span>
-                <strong className="tabular" dir="ltr">
-                  {user.phone ?? t('Not added')}
-                </strong>
-              </span>
-            </li>
-            <li>
-              <span className="profile-card__icon">
-                <Mail size={16} />
-              </span>
-              <span className="profile-card__text">
-                <span>{t('Email')}</span>
-                <strong>{user.email}</strong>
-              </span>
-              {user.isEmailVerified && (
-                <Badge tone="success" icon={<BadgeCheck size={12} />}>
-                  {t('Verified')}
-                </Badge>
-              )}
-            </li>
-            <li>
-              <span className="profile-card__icon">
-                <MapPin size={16} />
-              </span>
-              <span className="profile-card__text">
-                <span>{t('City')}</span>
-                <strong>{user.city ? t(user.city) : t('Not set')}</strong>
-              </span>
-            </li>
-            <li>
-              <span className="profile-card__icon">
-                <CalendarDays size={16} />
-              </span>
-              <span className="profile-card__text">
-                <span>{t('Member since')}</span>
-                <strong>{formatDate(user.createdAt)}</strong>
-              </span>
-            </li>
-          </ul>
-        </section>
-
-        <section className="card span-8">
-          <h2 className="card-title">{t('Account details')}</h2>
-          <p className="card-subtitle">{t('Update how your name and location appear to others.')}</p>
-          <form className="form-grid" style={{ marginTop: 'var(--space-5)' }} onSubmit={save} noValidate>
-            <InputField label={t('Full name')} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} maxLength={80} />
-            <InputField
-              label={t('Phone number')}
-              type="tel"
-              inputMode="tel"
-              placeholder="05XXXXXXXX"
-              value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              error={errors.phone}
-            />
-            <SelectField
-              label={t('City')}
-              value={form.city}
-              onChange={(city) => setForm({ ...form, city })}
-              placeholder={t('Choose city')}
-              options={SAUDI_CITIES.map((c) => ({ value: c, label: t(c) }))}
-            />
-            <InputField label={t('Email')} value={user.email} disabled hint={t('You sign in with this email, so it cannot be changed here.')} />
-            <div className="form-grid__full wizard-actions" style={{ marginTop: 0 }}>
-              <span />
-              <Button type="submit" variant="primary" icon={<Save size={16} />} isLoading={saving} disabled={!dirty}>
-                {t('Save changes')}
-              </Button>
+            <div>
+              <dt>{t('Member since')}</dt>
+              <dd>{formatDate(user.createdAt)}</dd>
             </div>
-          </form>
-        </section>
+          </dl>
+        </Panel>
 
         {user.role !== 'admin' && (
-          <section className="card span-12 danger-zone">
+          <Panel title={t('Delete account')} className="panel--danger">
             {user.deletionRequestedAt ? (
-              <>
-                <div>
-                  <h2 className="card-title">{t('Deletion requested')}</h2>
-                  <p className="card-subtitle">
+              <div className="setting-row setting-row--bare">
+                <div className="setting-row__text">
+                  <h3>{t('Deletion requested')}</h3>
+                  <p>
                     {t('You asked on')} {formatDate(user.deletionRequestedAt)} {t('for your account to be deleted. Our team will process it within 30 days; you can cancel until then.')}
                   </p>
                 </div>
-                <Button icon={<Undo2 size={16} />} isLoading={deleting} onClick={() => void cancelDeletion()}>
-                  {t('Cancel request')}
-                </Button>
-              </>
-            ) : (
-              <>
-                <div>
-                  <h2 className="card-title">{t('Delete account')}</h2>
-                  <p className="card-subtitle">{t('Send a request to delete your account and ads. This cannot be undone once processed.')}</p>
+                <div className="setting-row__control">
+                  <Button icon={<Undo2 size={16} />} isLoading={deleting} onClick={() => void cancelDeletion()}>
+                    {t('Cancel request')}
+                  </Button>
                 </div>
-                <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => setDeleteOpen(true)}>
-                  {t('Request deletion')}
-                </Button>
-              </>
+              </div>
+            ) : (
+              <div className="setting-row setting-row--bare">
+                <div className="setting-row__text">
+                  <h3>{t('Delete my account')}</h3>
+                  <p>{t('Send a request to delete your account and ads. This cannot be undone once processed.')}</p>
+                </div>
+                <div className="setting-row__control">
+                  <Button variant="danger" icon={<Trash2 size={16} />} onClick={() => setDeleteOpen(true)}>
+                    {t('Request deletion')}
+                  </Button>
+                </div>
+              </div>
             )}
-          </section>
+          </Panel>
         )}
       </div>
 

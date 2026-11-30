@@ -17,7 +17,7 @@ import User from '../users/user.model.js'
 import Store from './store.model.js'
 
 /** Public view: never the commercial registration number or the review note */
-export const toPublicStore = (store, activeListings) => ({
+const toPublicStore = (store, activeListings) => ({
   id: store._id.toString(),
   slug: store.slug,
   name: store.name,

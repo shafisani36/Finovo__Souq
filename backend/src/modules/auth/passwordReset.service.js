@@ -7,6 +7,7 @@ import { revokeAllUserSessions } from '../../services/session.service.js'
 import { disconnectUser } from '../../realtime/socket.js'
 import ApiError from '../../utils/ApiError.js'
 import User from '../users/user.model.js'
+import { failedLoginKey } from './auth.service.js'
 
 const CODE_TTL_SECONDS = 10 * 60
 const RESEND_COOLDOWN_SECONDS = 60
@@ -95,7 +96,8 @@ export const resetPassword = async ({ email, resetToken, password }) => {
 
   user.password = password
   await user.save()
-  await redis.del(tokenKey(email))
+  // A new password also lifts a lock from too many wrong passwords
+  await redis.del(tokenKey(email), failedLoginKey(email))
   await revokeAllUserSessions(user._id)
   disconnectUser(user._id)
 }

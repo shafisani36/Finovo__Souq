@@ -1,5 +1,8 @@
-import { MapPin, Store } from 'lucide-react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useEffect } from 'react';
+import { MapPin, Store, Users } from 'lucide-react';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { FollowButton } from '../../components/listings/FollowButton';
+import { SellerReviews } from '../../components/reviews/SellerReviews';
 import { ListingCard, ListingCardSkeleton } from '../../components/listings/ListingCard';
 import { SellerTrustFacts } from '../../components/listings/SellerTrustFacts';
 import { PageHero } from '../../components/marketing/PageHero';
@@ -19,7 +22,14 @@ export function SellerProfilePage() {
   const page = Number(searchParams.get('page')) || 1;
   const seller = useAsync(() => listingsService.sellerProfile(id), [id]);
   const listings = useAsync(() => listingsService.search({ seller: id, page, pageSize: 12 }), [id, page]);
+  const { hash } = useLocation();
   useDocumentTitle(seller.data?.name ?? 'Seller');
+
+  // A link to #reviews (for example from a notification) scrolls there once the page has loaded
+  const loaded = Boolean(seller.data);
+  useEffect(() => {
+    if (loaded && hash === '#reviews') document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' });
+  }, [loaded, hash]);
 
   if (seller.isLoading) return <LoadingState label={t('Loading seller...')} />;
   if (seller.error || !seller.data) {
@@ -44,11 +54,27 @@ export function SellerProfilePage() {
                 <MapPin size={15} /> {t(s.city)}
               </p>
             )}
+            <p className="seller-profile__followers">
+              <Users size={15} aria-hidden="true" /> {tn(s.followers, '{count} follower', '{count} followers', { count: formatNumber(s.followers) })}
+            </p>
+            <FollowButton sellerId={s.id} following={s.following} block onChange={(state) => seller.setData((prev) => prev && { ...prev, ...state })} />
             <SellerTrustFacts seller={s} />
+            {s.topCategories.length > 0 && (
+              <div className="seller-profile__sells">
+                <span>{t('Mostly sells')}</span>
+                <div className="chip-row chip-row--wrap">
+                  {s.topCategories.map((c) => (
+                    <span key={c.id} className="chip-mini">
+                      {c.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <p className="seller-profile__note">{t('Meet in a public place and check the item before paying.')}</p>
           </aside>
 
-          <div>
+          <div className="seller-profile__main">
             {listings.error ? (
               <ErrorState error={listings.error} onRetry={listings.reload} />
             ) : listings.isLoading || !listings.data ? (
@@ -78,6 +104,7 @@ export function SellerProfilePage() {
                 />
               </>
             )}
+            <SellerReviews sellerId={s.id} />
           </div>
         </div>
       </section>

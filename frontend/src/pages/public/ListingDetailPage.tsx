@@ -1,10 +1,14 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { CalendarDays, ChevronRight, Eye, Flag, Info, MapPin, MessageSquare, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getErrorMessage } from '../../api/errors';
 import { ListingImage } from '../../components/listings/ListingImage';
 import { SellerTrustFacts } from '../../components/listings/SellerTrustFacts';
 import { SimilarAds } from '../../components/listings/SimilarAds';
+import { PriceInsightNote } from '../../components/listings/PriceInsightNote';
+import { CompareButton } from '../../features/browsing/CompareButton';
+import { RecentlyViewed } from '../../features/browsing/RecentlyViewed';
+import { recentlyViewed } from '../../features/browsing/stored-list';
 import { SaveButton } from '../../components/listings/SaveButton';
 import { Avatar } from '../../components/ui/Avatar';
 import { ListingStatusBadge } from '../../components/ui/Badge';
@@ -71,6 +75,12 @@ export function ListingDetailPage() {
   const [reportError, setReportError] = useState('');
   const [reporting, setReporting] = useState(false);
   useDocumentTitle(listing.data?.title ?? 'Ad details');
+
+  // Remember other people's live ads (not your own) for "Recently viewed"
+  const viewedId = listing.data && listing.data.status === 'published' && listing.data.sellerId !== user?.id ? listing.data.id : null;
+  useEffect(() => {
+    if (viewedId) recentlyViewed.addFirst(viewedId);
+  }, [viewedId]);
 
   if (listing.isLoading) return <LoadingState label={t('Loading ad...')} />;
   if (listing.error || !listing.data) {
@@ -217,7 +227,11 @@ export function ListingDetailPage() {
               {isAvailable && <SaveButton listingId={ad.id} />}
             </div>
             <h1 className="detail__title">{ad.title}</h1>
-            <p className="detail__price tabular">{formatPrice(ad.price, ad.listingType)}</p>
+            <p className="detail__price tabular">
+              {formatPrice(ad.price, ad.listingType)}
+              {ad.negotiable && <span className="negotiable-tag">{t('Negotiable')}</span>}
+            </p>
+            {isAvailable && <PriceInsightNote listingId={ad.id} />}
             {ad.listingType === 'service' && ad.attributes.priceType === 'Starting from' && <p className="text-muted">{t('Starting price')}</p>}
             <ul className="detail__meta">
               <li>
@@ -252,6 +266,11 @@ export function ListingDetailPage() {
                 {user ? t('Message seller') : t('Sign in to message seller')}
               </Button>
             ) : null}
+            {isAvailable && !isOwner && !isAdmin && (
+              <div className="detail__secondary-actions">
+                <CompareButton listingId={ad.id} block />
+              </div>
+            )}
           </div>
 
           <div className="card">
@@ -297,6 +316,7 @@ export function ListingDetailPage() {
       </div>
 
       {ad.status === 'published' && <SimilarAds listingId={ad.id} />}
+      <RecentlyViewed excludeId={ad.id} />
 
       <Modal
         open={reportOpen}

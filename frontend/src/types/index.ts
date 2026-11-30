@@ -39,8 +39,29 @@ export interface RegisterPayload {
 
 /* ---------- Categories ---------- */
 export const CATEGORY_ICON_KEYS = [
-  'car', 'motorcycle', 'parts', 'property', 'land', 'store', 'electronics', 'phone', 'laptop', 'tv', 'camera',
-  'gaming', 'furniture', 'sofa', 'bed', 'kitchen', 'decor', 'services', 'cleaning', 'truck', 'tools', 'education', 'tag',
+  'car',
+  'motorcycle',
+  'parts',
+  'property',
+  'land',
+  'store',
+  'electronics',
+  'phone',
+  'laptop',
+  'tv',
+  'camera',
+  'gaming',
+  'furniture',
+  'sofa',
+  'bed',
+  'kitchen',
+  'decor',
+  'services',
+  'cleaning',
+  'truck',
+  'tools',
+  'education',
+  'tag',
 ] as const;
 export type CategoryIconKey = (typeof CATEGORY_ICON_KEYS)[number];
 
@@ -114,15 +135,7 @@ export interface CategoryPayload {
 }
 
 /* ---------- Listings ---------- */
-export type ListingStatus =
-  | 'draft'
-  | 'pending_review'
-  | 'published'
-  | 'changes_required'
-  | 'rejected'
-  | 'hidden'
-  | 'withdrawn'
-  | 'expired';
+export type ListingStatus = 'draft' | 'pending_review' | 'published' | 'changes_required' | 'rejected' | 'hidden' | 'withdrawn' | 'expired';
 
 export type ListingAvailability = 'available' | 'sold' | 'rented';
 export type ListingType = 'sale' | 'rent' | 'service';
@@ -151,6 +164,78 @@ export interface SellerTrust {
   replySpeed: 'within_hour' | 'within_hours' | 'within_day' | 'slow' | null;
   /** Set when the seller has a store whose commercial registration our team checked */
   business: { name: string; slug: string } | null;
+  /** Average stars (null until the first review) and how many reviews count */
+  rating: { average: number | null; count: number };
+}
+
+/** The public seller page adds followers and what the seller usually sells */
+export interface SellerProfile extends SellerSummary {
+  followers: number;
+  /** Whether the signed-in viewer follows this seller */
+  following: boolean;
+  topCategories: { id: string; name: string; slug: string }[];
+}
+
+export const REVIEW_TAGS = ['responsive', 'friendly', 'reliable', 'as_described'] as const;
+export type ReviewTag = (typeof REVIEW_TAGS)[number];
+
+export interface Review {
+  id: string;
+  rating: number;
+  tags: ReviewTag[];
+  comment: string;
+  /** The reviewer's side of the deal */
+  reviewerRole: 'buyer' | 'seller';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicReview extends Review {
+  reviewer: { id: string; name: string; avatarUrl: string | null };
+}
+
+export interface RatingSummary {
+  average: number | null;
+  count: number;
+  breakdown: Record<1 | 2 | 3 | 4 | 5, number>;
+}
+
+export interface SellerReviews extends Paginated<PublicReview> {
+  summary: RatingSummary;
+}
+
+/** My review of the other person in a chat; it can be written once both of us have written */
+export interface ConversationReview {
+  canReview: boolean;
+  review: Review | null;
+}
+
+export interface FollowedSeller {
+  id: string;
+  name: string;
+  city: string | null;
+  avatarUrl: string | null;
+  /** False when the seller's account is suspended or deleted */
+  available: boolean;
+  activeListings: number;
+  store: { name: string; slug: string } | null;
+  followedAt: string;
+}
+
+/** How an asking price compares with similar ads; null from the API when there are too few to say */
+export interface PriceInsight {
+  verdict: 'below' | 'fair' | 'above';
+  typicalPrice: number;
+  low: number;
+  high: number;
+  sampleSize: number;
+  scope: 'city' | 'country';
+  city: string | null;
+}
+
+export interface CityCount {
+  city: string;
+  count: number;
 }
 
 export type StoreStatus = 'pending' | 'verified' | 'rejected' | 'suspended';
@@ -202,6 +287,8 @@ export interface Listing {
   title: string;
   description: string;
   price: number;
+  /** The seller is open to offers below the asking price */
+  negotiable: boolean;
   currency: 'SAR';
   city: string;
   district: string;
@@ -226,6 +313,7 @@ export interface ListingDraftPayload {
   title: string;
   description: string;
   price: number;
+  negotiable: boolean;
   city: string;
   district: string;
   attributes: Record<string, string | number>;
@@ -281,7 +369,15 @@ export interface Conversation {
   blockedByThem: boolean;
 }
 
-export type MessageType = 'text' | 'image' | 'voice';
+export type MessageType = 'text' | 'image' | 'voice' | 'offer';
+
+export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn';
+
+export interface MessageOffer {
+  amount: number;
+  status: OfferStatus;
+  answeredAt: string | null;
+}
 
 export interface MessageAttachment {
   /** Signed link that expires after an hour; reload the conversation for a fresh one */
@@ -300,6 +396,8 @@ export interface Message {
   type: MessageType;
   body: string;
   attachment: MessageAttachment | null;
+  /** Set on offer messages */
+  offer?: MessageOffer | null;
   deleted: boolean;
   /** Scam signs the server found in the text; the other person sees a safety warning */
   risks?: MessageRisk[];
@@ -307,6 +405,41 @@ export interface Message {
 }
 
 export type MessageRisk = 'payment' | 'link' | 'off_platform' | 'code' | 'meeting';
+
+/** A chat as the safety team sees it: both people, the ad, and why it waits for review */
+export interface AdminConversation {
+  id: string;
+  listing: { id: string; title: string; photoUrl: string | null; status: ListingStatus } | null;
+  buyer: AdminChatPerson | null;
+  seller: AdminChatPerson | null;
+  lastMessage: string;
+  lastMessageAt: string;
+  blocked: boolean;
+  review: { needed: boolean; flags: number; voiceNotes: number; lastFlagAt: string | null; reviewedAt: string | null };
+  createdAt: string;
+}
+
+export interface AdminChatPerson {
+  id: string;
+  name: string;
+  email: string;
+  status: UserStatus;
+  avatarUrl: string | null;
+}
+
+/** Deleted messages keep their content for the safety team until they are purged */
+export interface AdminChatMessage extends Message {
+  senderRole: 'buyer' | 'seller';
+  deletedAt: string | null;
+}
+
+export interface AdminChatPage {
+  conversation: AdminConversation;
+  items: AdminChatMessage[];
+  hasMore: boolean;
+}
+
+export type AdminChatView = 'review' | 'flagged' | 'voice' | 'all';
 
 export interface MessagePage {
   items: Message[];
@@ -334,7 +467,11 @@ export type NotificationType =
   | 'price_drop'
   | 'listing_expiring'
   | 'listing_expired'
-  | 'listing_featured';
+  | 'listing_featured'
+  | 'new_review'
+  | 'followed_seller_ad'
+  | 'new_offer'
+  | 'offer_answered';
 
 export interface AppNotification {
   id: string;
@@ -349,15 +486,7 @@ export interface AppNotification {
 /* ---------- Moderation ---------- */
 export type ReportStatus = 'open' | 'reviewing' | 'resolved' | 'dismissed';
 
-export const REPORT_REASONS = [
-  'Prohibited item',
-  'Scam or fraud',
-  'Wrong category',
-  'Duplicate ad',
-  'Misleading price or details',
-  'Offensive content',
-  'Other',
-] as const;
+export const REPORT_REASONS = ['Prohibited item', 'Scam or fraud', 'Wrong category', 'Duplicate ad', 'Misleading price or details', 'Offensive content', 'Other'] as const;
 
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
@@ -370,6 +499,14 @@ export interface ListingReport {
   details: string | null;
   status: ReportStatus;
   createdAt: string;
+}
+
+export interface ReportSummary {
+  byStatus: Record<ReportStatus, number>;
+  /** Open and in-review reports, most common reason first */
+  byReason: { reason: ReportReason; count: number }[];
+  /** Reports received on each of the last 30 days, split by whether they are closed now */
+  daily: { date: string; open: number; closed: number }[];
 }
 
 /* ---------- Dashboards ---------- */
@@ -446,7 +583,9 @@ export type ModerationAction =
   | 'promotion_rejected'
   | 'store_verified'
   | 'store_rejected'
-  | 'store_suspended';
+  | 'store_suspended'
+  | 'chat_opened'
+  | 'chat_reviewed';
 
 export interface ModerationLogEntry {
   id: string;
@@ -454,6 +593,8 @@ export interface ModerationLogEntry {
   admin: { id: string; name: string } | null;
   listing: { id: string; title: string } | null;
   user: { id: string; name: string; email: string } | null;
+  /** Set for chat_opened and chat_reviewed */
+  conversationId: string | null;
   reason: string | null;
   previousStatus: string;
   newStatus: string;
@@ -506,6 +647,18 @@ export interface Payment {
   reviewedAt: string | null;
   note: string | null;
   createdAt: string;
+}
+
+/** The seller's own payments, with amounts added up across all pages */
+export interface MyPayments extends Paginated<Payment> {
+  totals: { spent: number; refunded: number; waiting: number };
+}
+
+export interface Invoice {
+  invoiceNumber: string;
+  subject: string;
+  /** The invoice as sent by email; built by the server with every value escaped */
+  html: string;
 }
 
 export interface LegalPage {

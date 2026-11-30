@@ -11,12 +11,14 @@ import { categoriesService } from '../services/categories.service';
 import { settingsService } from '../services/settings.service';
 import type { SocialNetwork } from '../types';
 import { UserMenu } from './UserMenu';
+import { CompareBar } from '../features/browsing/CompareBar';
 import { LanguageSwitch } from '../components/ui/LanguageSwitch';
 import { t } from '../i18n';
 
 const NAV_LINKS = [
   { to: '/', label: t('Home'), end: true },
   { to: '/search', label: t('Browse ads'), end: false },
+  { to: '/map', label: t('Map'), end: true },
   { to: '/about', label: t('About'), end: true },
   { to: '/faq', label: 'FAQ', end: true },
   { to: '/contact', label: t('Contact'), end: true },
@@ -159,6 +161,7 @@ export function PublicLayout() {
       </header>
       <main className="public-main" id="main">
         <Outlet />
+        <CompareBar />
       </main>
       <footer className="site-footer" data-header-dark>
         <div className="container site-footer__inner">

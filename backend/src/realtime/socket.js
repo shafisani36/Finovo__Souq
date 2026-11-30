@@ -1,10 +1,14 @@
 import { Server } from 'socket.io'
+import { isValidObjectId } from 'mongoose'
 import { env } from '../config/env.js'
 import { getUserFromToken } from '../middleware/authenticate.js'
 import Conversation from '../modules/chat/conversation.model.js'
 
 let io = null
 const TYPING_INTERVAL_MS = 1500
+// Any typing signal at all, across conversations; stops a client from flooding the database with lookups
+const TYPING_MIN_GAP_MS = 250
+const TYPING_TRACKED_CHATS = 50
 
 const room = (userId) => `user:${userId}`
 
@@ -32,11 +36,14 @@ export const initSocket = (httpServer) => {
     const userId = socket.data.user.id
     socket.join(room(userId))
     const lastTyping = new Map()
+    let lastAnyTyping = 0
 
     socket.on('typing', async (payload) => {
-      const conversationId = typeof payload?.conversationId === 'string' ? payload.conversationId : null
+      const conversationId = payload?.conversationId
       const now = Date.now()
-      if (!conversationId || now - (lastTyping.get(conversationId) ?? 0) < TYPING_INTERVAL_MS) return
+      if (!isValidObjectId(conversationId) || now - lastAnyTyping < TYPING_MIN_GAP_MS || now - (lastTyping.get(conversationId) ?? 0) < TYPING_INTERVAL_MS) return
+      lastAnyTyping = now
+      if (lastTyping.size >= TYPING_TRACKED_CHATS) lastTyping.clear()
       lastTyping.set(conversationId, now)
 
       const conversation = await Conversation.findOne({

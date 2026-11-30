@@ -23,7 +23,7 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { dashboardService, type DashboardRange } from '../../services/dashboard.service';
 import type { ListingStatus } from '../../types';
 import { downloadCsv } from '../../utils/csv';
-import { formatNumber, formatPrice, formatRelative } from '../../utils/format';
+import { formatNumber, formatPrice, formatRelative, LISTING_STATUS_LABELS } from '../../utils/format';
 import { t, tn } from '../../i18n';
 
 const KPI_ICONS: Record<string, ReactNode> = {
@@ -185,7 +185,11 @@ export function UserDashboardPage() {
               ) : (
                 <SegmentedBar
                   label={t('Ads by status')}
-                  segments={data.adsByStatus.map((s) => ({ label: STATUS_COLORS[s.status]?.label ?? s.status, value: s.count, color: STATUS_COLORS[s.status]?.color ?? 'var(--series-other)' }))}
+                  segments={data.adsByStatus.map((s) => ({
+                    label: STATUS_COLORS[s.status]?.label ?? LISTING_STATUS_LABELS[s.status],
+                    value: s.count,
+                    color: STATUS_COLORS[s.status]?.color ?? 'var(--series-other)',
+                  }))}
                 />
               )}
             </section>

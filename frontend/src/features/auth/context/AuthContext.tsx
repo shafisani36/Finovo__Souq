@@ -6,10 +6,10 @@ import { AuthContext, type AuthContextValue } from './auth-context';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUserState] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(apiClient.getAccessToken()));
+  const [isLoading, setIsLoading] = useState<boolean>(() => apiClient.hasSession());
 
   useEffect(() => {
-    if (!apiClient.getAccessToken()) return;
+    if (!apiClient.hasSession()) return;
     let active = true;
     // The API client refreshes an expired access token once before giving up
     authService

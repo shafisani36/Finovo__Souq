@@ -16,6 +16,8 @@ const listingSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true, maxlength: 90 },
     description: { type: String, required: true, trim: true, maxlength: 4000 },
     price: { type: Number, required: true, min: 0 },
+    // The seller is open to offers below the asking price
+    negotiable: { type: Boolean, default: false },
     currency: { type: String, default: 'SAR' },
     city: { type: String, required: true },
     district: { type: String, required: true, trim: true },
@@ -48,6 +50,7 @@ listingSchema.index({ status: 1, categoryPath: 1, publishedAt: -1 })
 listingSchema.index({ categoryId: 1 })
 listingSchema.index({ status: 1, city: 1, price: 1 })
 listingSchema.index({ seller: 1, updatedAt: -1 })
+listingSchema.index({ 'photos.key': 1 })
 listingSchema.index({ status: 1, expiresAt: 1 })
 listingSchema.index({ status: 1, featuredUntil: -1, publishedAt: -1 })
 

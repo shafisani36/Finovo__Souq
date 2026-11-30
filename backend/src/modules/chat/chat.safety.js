@@ -8,7 +8,7 @@
  * code         asks for a verification code
  * meeting      arranges a meet-up (shown as a safety tip, not a warning)
  */
-export const RISKS = ['payment', 'link', 'off_platform', 'code', 'meeting']
+const RISKS = ['payment', 'link', 'off_platform', 'code', 'meeting']
 
 // Arabic-Indic (٠-٩) and Persian (۰-۹) digits are turned into 0-9 so number patterns match either way
 const toLatinDigits = (text) =>

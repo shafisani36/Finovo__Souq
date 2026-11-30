@@ -9,6 +9,8 @@ export const endpoints = {
   },
   sellers: {
     profile: (id: string) => `/sellers/${id}`,
+    reviews: (id: string) => `/sellers/${id}/reviews`,
+    follow: (id: string) => `/sellers/${id}/follow`,
   },
   auth: {
     register: '/auth/register',
@@ -28,6 +30,7 @@ export const endpoints = {
     savedListing: (listingId: string) => `/users/me/saved-listings/${listingId}`,
     savedSearches: '/users/me/saved-searches',
     savedSearch: (id: string) => `/users/me/saved-searches/${id}`,
+    following: '/users/me/following',
   },
   categories: {
     list: '/categories',
@@ -35,6 +38,7 @@ export const endpoints = {
   listings: {
     create: '/listings',
     mine: '/listings/mine',
+    mineSummary: '/listings/mine/summary',
     byId: (id: string) => `/listings/${id}`,
     submit: (id: string) => `/listings/${id}/submit`,
     withdraw: (id: string) => `/listings/${id}/withdraw`,
@@ -46,6 +50,9 @@ export const endpoints = {
     photoOrder: (id: string) => `/listings/${id}/photos/order`,
     reports: (id: string) => `/listings/${id}/reports`,
     search: '/search/listings',
+    cities: '/search/cities',
+    byIds: '/listings/by-ids',
+    priceInsight: (id: string) => `/listings/${id}/price-insight`,
   },
   conversations: {
     list: '/conversations',
@@ -54,6 +61,9 @@ export const endpoints = {
     attachments: (id: string) => `/conversations/${id}/attachments`,
     read: (id: string) => `/conversations/${id}/read`,
     block: (id: string) => `/conversations/${id}/block`,
+    offers: (id: string) => `/conversations/${id}/offers`,
+    offer: (id: string, messageId: string) => `/conversations/${id}/offers/${messageId}`,
+    review: (id: string) => `/conversations/${id}/review`,
   },
   notifications: {
     list: '/notifications',
@@ -75,14 +85,18 @@ export const endpoints = {
   payments: {
     promotions: '/payments/promotions',
     confirmPromotion: '/payments/promotions/confirm',
+    mine: '/payments/mine',
+    invoice: (id: string) => `/payments/${id}/invoice`,
   },
   admin: {
     payments: '/admin/payments',
     stores: '/admin/stores',
+    storeCounts: '/admin/stores/counts',
     storeDecision: (id: string, decision: 'verify' | 'reject' | 'suspend') => `/admin/stores/${id}/${decision}`,
     approvePayment: (id: string) => `/admin/payments/${id}/approve`,
     rejectPayment: (id: string) => `/admin/payments/${id}/reject`,
     moderationQueue: '/admin/moderation/listings',
+    moderationCounts: '/admin/moderation/counts',
     approve: (id: string) => `/admin/listings/${id}/approve`,
     reject: (id: string) => `/admin/listings/${id}/reject`,
     hide: (id: string) => `/admin/listings/${id}/hide`,
@@ -99,6 +113,11 @@ export const endpoints = {
     settings: '/admin/settings',
     settingsPage: (slug: string) => `/admin/settings/pages/${slug}`,
     reports: '/admin/reports',
+    reportSummary: '/admin/reports/summary',
     reportStatus: (id: string) => `/admin/reports/${id}/status`,
+    conversations: '/admin/conversations',
+    conversationMessages: (id: string) => `/admin/conversations/${id}/messages`,
+    conversationReviewed: (id: string) => `/admin/conversations/${id}/reviewed`,
+    review: (id: string) => `/admin/reviews/${id}`,
   },
 } as const;

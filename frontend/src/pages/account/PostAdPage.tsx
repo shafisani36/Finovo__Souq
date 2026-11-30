@@ -32,6 +32,7 @@ interface FormState {
   title: string;
   description: string;
   price: string;
+  negotiable: boolean;
   city: string;
   district: string;
   attributes: Record<string, string>;
@@ -43,7 +44,7 @@ interface NewPhoto {
   previewUrl: string;
 }
 
-const EMPTY_FORM: FormState = { categoryId: '', listingType: 'sale', title: '', description: '', price: '', city: '', district: '', attributes: {} };
+const EMPTY_FORM: FormState = { categoryId: '', listingType: 'sale', title: '', description: '', price: '', negotiable: false, city: '', district: '', attributes: {} };
 
 function allowedTypes(category: Category | undefined): ListingType[] {
   return category?.listingTypes.length ? category.listingTypes : ['sale'];
@@ -56,6 +57,7 @@ function formFromListing(l: Listing): FormState {
     title: l.title,
     description: l.description,
     price: String(l.price),
+    negotiable: l.negotiable,
     city: l.city,
     district: l.district,
     attributes: Object.fromEntries(Object.entries(l.attributes).map(([k, v]) => [k, String(v)])),
@@ -114,6 +116,7 @@ function toPayload(form: FormState, category: Category): ListingDraftPayload {
     title: form.title.trim(),
     description: form.description.trim(),
     price: Number(form.price),
+    negotiable: form.negotiable,
     city: form.city,
     district: form.district.trim(),
     attributes,
@@ -483,6 +486,10 @@ function PostAdForm({ categories, maxPhotos, existing }: { categories: Category[
               onChange={(e) => setField('price', e.target.value)}
               error={errors.price}
             />
+            <label className="checkbox post-ad__negotiable">
+              <input type="checkbox" checked={form.negotiable} onChange={(e) => setForm((f) => ({ ...f, negotiable: e.target.checked }))} />
+              {t('Price is negotiable (buyers can send you offers)')}
+            </label>
             <SelectField
               label={t('City')}
               required
@@ -654,7 +661,10 @@ function PostAdForm({ categories, maxPhotos, existing }: { categories: Category[
                 {category.name} - {LISTING_TYPE_LABELS[form.listingType]}
               </span>
               <h3 className="detail__title">{form.title}</h3>
-              <p className="detail__price tabular">{formatPrice(Number(form.price), form.listingType)}</p>
+              <p className="detail__price tabular">
+                {formatPrice(Number(form.price), form.listingType)}
+                {form.negotiable && <span className="negotiable-tag">{t('Negotiable')}</span>}
+              </p>
               <p className="text-muted">
                 <MapPin size={14} /> {form.district}, {form.city}
               </p>

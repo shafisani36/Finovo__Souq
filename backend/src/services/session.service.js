@@ -28,7 +28,7 @@ export const createSession = async ({
 }
 
 
-export const verifySession = async (sessionId, refreshToken) => {
+const verifySession = async (sessionId, refreshToken) => {
   const session = await Session.findById(sessionId)
     .select('+refreshTokenHash')
 

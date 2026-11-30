@@ -30,6 +30,8 @@ export function useAsync<T>(loader: () => Promise<T>, deps: readonly unknown[]) 
   }, []);
 
   useEffect(() => {
+    // Loading from the server is the external work this effect exists for; run() marks it as loading first
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void run();
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
 

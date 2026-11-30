@@ -6,13 +6,16 @@ import { messageLimiter, uploadLimiter, writeLimiter } from '../../middleware/ra
 import asyncHandler from '../../utils/asyncHandler.js'
 import ApiResponse from '../../utils/ApiResponse.js'
 import ApiError from '../../utils/ApiError.js'
-import { toText } from '../../utils/pagination.js'
+import { pick, toText } from '../../utils/pagination.js'
 import { saveAudio, saveImage, removeFile } from '../../services/storage.service.js'
 import Listing, { PUBLIC_FILTER } from '../listings/listing.model.js'
 import Conversation from './conversation.model.js'
 import Message from './message.model.js'
+import { notify } from '../../services/notification.service.js'
 import {
   announceDeleted,
+  announceUpdated,
+  formatSar,
   deliverMessage,
   findParticipantConversation,
   markRead,
@@ -99,21 +102,77 @@ router.post('/:id/attachments', uploadLimiter, messageLimiter, chatAttachmentUpl
   }
 }))
 
+const MAX_OFFER = 100_000_000
+
+// The buyer offers a price. A new offer replaces the buyer's earlier offer that is still waiting
+router.post('/:id/offers', messageLimiter, asyncHandler(async (req, res) => {
+  const conversation = await findParticipantConversation(req.params.id, req.user.id)
+  if (conversation.roleOf(req.user.id) !== 'buyer') throw new ApiError(403, 'Only the buyer can make an offer')
+  const listing = await Listing.findOne({ _id: conversation.listing, ...PUBLIC_FILTER }).select('price')
+  if (!listing) throw new ApiError(409, 'This ad is no longer available')
+  const amount = Number(req.body.amount)
+  if (!Number.isInteger(amount) || amount < 1 || amount > MAX_OFFER) throw ApiError.validation({ amount: 'Enter an amount in whole riyals' })
+  if (amount > listing.price) throw ApiError.validation({ amount: 'An offer cannot be higher than the asking price' })
+
+  const earlier = await Message.find({ conversation: conversation._id, type: 'offer', 'offer.status': 'pending', deletedAt: null })
+  const message = await deliverMessage(conversation, req.user.id, { type: 'offer', offer: { amount } })
+  for (const old of earlier) {
+    old.offer.status = 'withdrawn'
+    old.offer.answeredAt = new Date()
+    await old.save()
+    await announceUpdated(conversation, old)
+  }
+  res.status(201).json(new ApiResponse(201, message))
+}))
+
+// The seller accepts or declines a waiting offer; the buyer can withdraw it
+const OFFER_ACTIONS = { accept: { role: 'seller', status: 'accepted' }, decline: { role: 'seller', status: 'declined' }, withdraw: { role: 'buyer', status: 'withdrawn' } }
+
+router.patch('/:id/offers/:messageId', writeLimiter, asyncHandler(async (req, res) => {
+  const conversation = await findParticipantConversation(req.params.id, req.user.id)
+  const action = pick(OFFER_ACTIONS, req.body.action)
+  if (!action) throw ApiError.validation({ action: 'Choose accept, decline or withdraw' })
+  if (conversation.roleOf(req.user.id) !== action.role) throw new ApiError(403, action.role === 'seller' ? 'Only the seller can answer an offer' : 'Only the buyer can withdraw an offer')
+
+  const message = await Message.findOneAndUpdate(
+    { _id: toText(req.params.messageId), conversation: conversation._id, type: 'offer', 'offer.status': 'pending', deletedAt: null },
+    { $set: { 'offer.status': action.status, 'offer.answeredAt': new Date() } },
+    { returnDocument: 'after' }
+  )
+  if (!message) throw new ApiError(409, 'This offer has already been answered')
+  await announceUpdated(conversation, message)
+
+  if (action.role === 'seller') {
+    const listing = await Listing.findById(conversation.listing).select('title').lean()
+    await notify(conversation.buyer, {
+      type: 'offer_answered',
+      title: action.status === 'accepted' ? 'Offer accepted' : 'Offer declined',
+      body: `Your offer of ${formatSar(message.offer.amount)} for "${listing?.title ?? 'the ad'}" was ${action.status}.`,
+      link: `/account/messages?c=${conversation.id}`,
+    })
+  }
+  res.json(new ApiResponse(200, toMessageView(message)))
+}))
+
 router.post('/:id/read', asyncHandler(async (req, res) => {
   const conversation = await findParticipantConversation(req.params.id, req.user.id)
   await markRead(conversation, req.user.id)
   res.json(new ApiResponse(200, null))
 }))
 
-// Senders can delete their own messages; the file is removed from the server too
+// Senders can delete their own messages. Both people stop seeing it at once; the safety team keeps it
+// for a while (see chat.retention.js) so a scam cannot be hidden by deleting it
 router.delete('/:id/messages/:messageId', asyncHandler(async (req, res) => {
   const conversation = await findParticipantConversation(req.params.id, req.user.id)
   const message = await Message.findOne({ _id: req.params.messageId, conversation: conversation._id, sender: req.user.id, deletedAt: null })
   if (!message) throw ApiError.notFound('Message not found')
-  const fileKey = message.attachment?.key
-  message.set({ deletedAt: new Date(), body: '', attachment: null })
+  message.deletedAt = new Date()
   await message.save()
-  await removeFile(fileKey)
+  // The inbox preview must not keep showing what was deleted
+  if (conversation.lastMessage.at?.getTime() === message.createdAt.getTime()) {
+    conversation.lastMessage.preview = 'Message deleted'
+    await conversation.save()
+  }
   await announceDeleted(conversation, message)
   res.json(new ApiResponse(200, toMessageView(message)))
 }))

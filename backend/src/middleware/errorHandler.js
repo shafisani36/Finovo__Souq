@@ -12,7 +12,8 @@ const normalize = (err) => {
   return err
 }
 
-const errorHandler = (err, req, res, next) => {
+// Express needs all four parameters to treat this as the error handler
+const errorHandler = (err, req, res, _next) => {
   const error = normalize(err)
   const statusCode =
     Number.isInteger(error.statusCode) &&
@@ -36,7 +37,7 @@ const errorHandler = (err, req, res, next) => {
     ...(err.errors?.length && { errors: err.errors }),
     // Lets support find the matching log line
     ...(statusCode >= 500 && { requestId: req.id }),
-    ...( !isProduction && { stack: err.stack }),
+    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
   })
 }
 

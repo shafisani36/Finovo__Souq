@@ -13,7 +13,9 @@ import authRoutes from './modules/auth/auth.routes.js'
 import userRoutes from './modules/users/users.routes.js'
 import savedRoutes from './modules/saved/saved.routes.js'
 import categoryRoutes from './modules/categories/categories.routes.js'
-import listingRoutes, { searchRouter, sellerRouter } from './modules/listings/listings.routes.js'
+import listingRoutes, { listingPhotoRouter, searchRouter, sellerRouter } from './modules/listings/listings.routes.js'
+import { adminReviewRouter, conversationReviewRouter, sellerReviewRouter } from './modules/reviews/reviews.routes.js'
+import { myFollowingRouter, sellerFollowRouter } from './modules/follows/follows.routes.js'
 import reportRoutes from './modules/reports/reports.routes.js'
 import chatRoutes from './modules/chat/chat.routes.js'
 import notificationRoutes from './modules/notifications/notifications.routes.js'
@@ -60,10 +62,13 @@ app.get('/api/v1/health', async (req, res) => {
   res.status(database && cache ? 200 : 503).json({ success: database && cache, database, cache, uptime: Math.round(process.uptime()) })
 })
 
-// Ad and profile photos are public; file names are random so they cannot be guessed
+// Profile photos, store logos and ad photos saved before ad photos became private; file names are random
 app.use('/api/v1/files/public', express.static(PUBLIC_DIR, { maxAge: '30d', immutable: true, index: false, dotfiles: 'deny' }))
 
-// Chat photos and voice messages need a valid signed link
+// Ad photos load only while the ad is live (see listingPhotoRouter)
+app.use('/api/v1/files/listings', listingPhotoRouter)
+
+// Chat photos, voice messages and photos of ads that are not live need a valid signed link
 app.get('/api/v1/files/private/*path', (req, res) => {
   const filePath = resolveSignedFile(`private/${req.params.path.join('/')}`, req.query.exp, req.query.sig)
   if (!filePath) return res.status(403).json({ success: false, message: 'This link has expired' })
@@ -76,17 +81,22 @@ app.get('/api/v1/files/private/*path', (req, res) => {
 // API routes
 app.use('/api/v1/auth', authRoutes)
 app.use('/api/v1/users', userRoutes)
+app.use('/api/v1/users/me/following', myFollowingRouter)
 app.use('/api/v1/users/me', savedRoutes)
 app.use('/api/v1/categories', categoryRoutes)
 app.use('/api/v1/search', searchRouter)
+app.use('/api/v1/sellers', sellerReviewRouter)
+app.use('/api/v1/sellers', sellerFollowRouter)
 app.use('/api/v1/sellers', sellerRouter)
 app.use('/api/v1/listings', reportRoutes)
 app.use('/api/v1/listings', listingRoutes)
+app.use('/api/v1/conversations', conversationReviewRouter)
 app.use('/api/v1/conversations', chatRoutes)
 app.use('/api/v1/notifications', notificationRoutes)
 app.use('/api/v1/payments', paymentRoutes)
 app.use('/api/v1/stores/mine', myStoreRouter)
 app.use('/api/v1/stores', storeRoutes)
+app.use('/api/v1/admin/reviews', adminReviewRouter)
 app.use('/api/v1/admin', adminRoutes)
 app.use('/api/v1', dashboardRoutes)
 app.use('/api/v1/support', supportRoutes)

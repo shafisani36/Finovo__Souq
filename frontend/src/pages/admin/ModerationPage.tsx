@@ -1,10 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, EyeOff, FileEdit, Search, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock3, EyeOff, FileEdit, Radio, Search, ShieldCheck, XCircle } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getErrorMessage } from '../../api/errors';
 import { PageHeader } from '../../components/dashboard/PageHeader';
 import { ListingImage } from '../../components/listings/ListingImage';
+import { Avatar } from '../../components/ui/Avatar';
 import { ListingStatusBadge } from '../../components/ui/Badge';
+import { LineTabs } from '../../components/ui/LineTabs';
+import { MiniStat } from '../../components/ui/MiniStat';
+import { Panel } from '../../components/ui/Panel';
 import { Button } from '../../components/ui/Button';
 import { TextareaField } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
@@ -20,7 +24,9 @@ import type { Listing, ListingStatus } from '../../types';
 import { formatDate, formatNumber, formatPrice, formatRelative, LISTING_TYPE_LABELS } from '../../utils/format';
 import { t } from '../../i18n';
 
-const STATUS_TABS: { value: ListingStatus | 'all'; label: string }[] = [
+type StatusTab = ListingStatus | 'all';
+
+const STATUS_TABS: { value: StatusTab; label: string }[] = [
   { value: 'pending_review', label: t('Pending') },
   { value: 'changes_required', label: t('Changes required') },
   { value: 'published', label: t('Live') },
@@ -199,7 +205,7 @@ function QuerySearch({ initial, onSearch }: { initial: string; onSearch: (value:
   const [value, setValue] = useState(initial);
   return (
     <form
-      className="toolbar__search"
+      className="panel-search"
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
@@ -221,6 +227,10 @@ export function ModerationPage() {
   const reviewId = searchParams.get('review');
 
   const queue = useAsync(() => adminService.moderationQueue({ status, q: q || undefined, page }), [status, q, page]);
+  const counts = useAsync(() => adminService.moderationCounts(), []);
+  const count = (s: ListingStatus) => counts.data?.[s] ?? 0;
+  const total = counts.data ? Object.values(counts.data).reduce((sum, n) => sum + (n ?? 0), 0) : undefined;
+  const show = (value: StatusTab) => update({ status: value, page: null });
   const review = useAsync(() => (reviewId ? listingsService.getById(reviewId) : Promise.resolve(null)), [reviewId]);
 
   const update = (changes: Record<string, string | null>) => {
@@ -235,78 +245,128 @@ export function ModerationPage() {
     <>
       <PageHeader title={t('Moderation')} subtitle={t('Only approved ads appear in public search. Every decision is recorded with your name and reason.')} />
 
-      <section className="card">
-        <div className="toolbar">
-          <div className="segmented segmented--scroll" role="tablist" aria-label={t('Status')}>
-            {STATUS_TABS.map((tab) => (
-              <button key={tab.value} type="button" role="tab" aria-selected={status === tab.value} className="segmented__item" onClick={() => update({ status: tab.value, page: null })}>
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          <QuerySearch key={q} initial={q} onSearch={(value) => update({ q: value || null, page: null })} />
+      <div className="page-stack">
+        <div className="mini-stats">
+          <MiniStat
+            icon={<Clock3 size={20} />}
+            tone="warning"
+            label={t('Waiting for review')}
+            value={counts.data ? formatNumber(count('pending_review')) : '-'}
+            active={status === 'pending_review'}
+            onClick={() => show('pending_review')}
+          />
+          <MiniStat
+            icon={<FileEdit size={20} />}
+            tone="info"
+            label={t('Changes required')}
+            value={counts.data ? formatNumber(count('changes_required')) : '-'}
+            active={status === 'changes_required'}
+            onClick={() => show('changes_required')}
+          />
+          <MiniStat
+            icon={<Radio size={20} />}
+            tone="success"
+            label={t('Live')}
+            value={counts.data ? formatNumber(count('published')) : '-'}
+            active={status === 'published'}
+            onClick={() => show('published')}
+          />
+          <MiniStat
+            icon={<EyeOff size={20} />}
+            tone="danger"
+            label={t('Hidden')}
+            value={counts.data ? formatNumber(count('hidden')) : '-'}
+            active={status === 'hidden'}
+            onClick={() => show('hidden')}
+          />
         </div>
 
-        {queue.error ? (
-          <ErrorState error={queue.error} onRetry={queue.reload} />
-        ) : queue.isLoading || !queue.data ? (
-          <SkeletonBlock height={320} />
-        ) : queue.data.items.length === 0 ? (
-          <EmptyState icon={<ShieldCheck size={26} />} title={t('Nothing here')} text={status === 'pending_review' ? t('No ads are waiting for review.') : t('No ads match these filters.')} />
-        ) : (
-          <>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>{t('Ad')}</th>
-                    <th>{t('Seller')}</th>
-                    <th>{t('Status')}</th>
-                    <th className="table__num">{t('Price')}</th>
-                    <th className="table__num">{t('Updated')}</th>
-                    <th className="table__num">
-                      <span className="sr-only">{t('Actions')}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {queue.data.items.map((listing) => (
-                    <tr key={listing.id}>
-                      <td>
-                        <div className="table-item">
-                          <span className="table-item__thumb">
-                            <ListingImage listing={listing} iconSize={20} />
-                          </span>
-                          <span>
-                            <span className="table-item__title">{listing.title}</span>
-                            <span className="table-item__meta">
-                              {listing.categoryName} - {t(listing.city)}
-                            </span>
-                          </span>
-                        </div>
-                      </td>
-                      <td>{listing.seller.name}</td>
-                      <td>
-                        <ListingStatusBadge status={listing.status} availability={listing.availability} />
-                      </td>
-                      <td className="table__num">{formatPrice(listing.price, listing.listingType)}</td>
-                      <td className="table__num">{formatRelative(listing.updatedAt)}</td>
-                      <td>
-                        <div className="table__actions">
-                          <Button size="sm" variant={listing.status === 'pending_review' ? 'primary' : 'default'} onClick={() => update({ review: listing.id })}>
-                            {listing.status === 'pending_review' ? t('Review') : t('View')}
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <Panel
+          title={t('Ads')}
+          subtitle={queue.data ? t('{count} ads in this view', { count: formatNumber(queue.data.total) }) : undefined}
+          flush
+          actions={<QuerySearch key={q} initial={q} onSearch={(value) => update({ q: value || null, page: null })} />}
+        >
+          <div className="panel__tabs">
+            <LineTabs<StatusTab>
+              label={t('Status')}
+              value={status as StatusTab}
+              onChange={show}
+              tabs={STATUS_TABS.map((tab) => ({ ...tab, count: tab.value === 'all' ? total : counts.data ? count(tab.value) : undefined }))}
+            />
+          </div>
+          {queue.error ? (
+            <ErrorState error={queue.error} onRetry={queue.reload} />
+          ) : queue.isLoading || !queue.data ? (
+            <div className="panel__body">
+              <SkeletonBlock height={320} />
             </div>
-            <Pagination page={queue.data.page} totalPages={queue.data.totalPages} onChange={(p) => update({ page: p > 1 ? String(p) : null })} />
-          </>
-        )}
-      </section>
+          ) : queue.data.items.length === 0 ? (
+            <EmptyState icon={<ShieldCheck size={26} />} title={t('Nothing here')} text={status === 'pending_review' ? t('No ads are waiting for review.') : t('No ads match these filters.')} />
+          ) : (
+            <>
+              <div className="table-wrap">
+                <table className="table table--roomy">
+                  <thead>
+                    <tr>
+                      <th>{t('Ad')}</th>
+                      <th>{t('Seller')}</th>
+                      <th>{t('Status')}</th>
+                      <th className="table__num">{t('Price')}</th>
+                      <th className="table__num">{t('Updated')}</th>
+                      <th className="table__num">
+                        <span className="sr-only">{t('Actions')}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {queue.data.items.map((listing) => (
+                      <tr key={listing.id}>
+                        <td>
+                          <div className="table-item">
+                            <span className="table-item__thumb table-item__thumb--lg">
+                              <ListingImage listing={listing} iconSize={22} />
+                            </span>
+                            <span>
+                              <span className="table-item__title">
+                                <bdi>{listing.title}</bdi>
+                              </span>
+                              <span className="table-item__meta">
+                                <span className="chip-mini">{listing.categoryName}</span> {t(listing.city)}
+                              </span>
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="table-person">
+                            <Avatar name={listing.seller.name} src={listing.seller.avatarUrl} size="sm" />
+                            <bdi>{listing.seller.name}</bdi>
+                          </span>
+                        </td>
+                        <td>
+                          <ListingStatusBadge status={listing.status} availability={listing.availability} />
+                        </td>
+                        <td className="table__num">
+                          <strong className="tabular">{formatPrice(listing.price, listing.listingType)}</strong>
+                        </td>
+                        <td className="table__num">{formatRelative(listing.updatedAt)}</td>
+                        <td>
+                          <div className="table__actions">
+                            <Button size="sm" variant={listing.status === 'pending_review' ? 'primary' : 'default'} onClick={() => update({ review: listing.id })}>
+                              {listing.status === 'pending_review' ? t('Review') : t('View')}
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pagination page={queue.data.page} totalPages={queue.data.totalPages} onChange={(p) => update({ page: p > 1 ? String(p) : null })} />
+            </>
+          )}
+        </Panel>
+      </div>
 
       <Modal open={Boolean(reviewId)} title={review.data?.title ?? t('Review ad')} onClose={closeReview} maxWidth={680}>
         {review.isLoading ? (
@@ -319,6 +379,7 @@ export function ModerationPage() {
             onDone={() => {
               closeReview();
               void queue.refresh();
+              counts.reload();
             }}
           />
         )}

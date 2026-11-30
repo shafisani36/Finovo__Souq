@@ -39,7 +39,9 @@ export const env = {
   REFRESH_TOKEN_EXPIRES: process.env.REFRESH_TOKEN_EXPIRES || '7d',
 
   CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
-  TRUST_PROXY: Number(process.env.TRUST_PROXY ?? 1),
+  // How many proxies stand in front of the API. 0 unless set: trusting a proxy that is not there would let
+  // anyone fake their address in X-Forwarded-For and dodge the rate limits
+  TRUST_PROXY: Number(process.env.TRUST_PROXY ?? 0),
 
   // Paid featured ads through Stripe Checkout; payments are off while the secret key is empty
   STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || '',

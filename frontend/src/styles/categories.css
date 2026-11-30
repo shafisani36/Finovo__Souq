@@ -58,13 +58,39 @@
 }
 
 .category-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 60px;
+  min-height: 58px;
   padding-block: 8px;
-  padding-inline-end: 12px;
-  border-block-end: 1px solid var(--color-border);
+  padding-inline-end: var(--space-6);
+  border-block-end: 1px solid var(--color-border-subtle);
+  transition: background var(--transition-fast);
+}
+
+/* Main categories start a group: a little more space and a tinted band */
+.category-row--depth-0 {
+  min-height: 64px;
+  background: var(--color-surface-subtle);
+}
+
+.category-row--depth-0 .category-row__main strong {
+  font-size: var(--text-md);
+}
+
+/* A guide line shows which group a subcategory belongs to */
+.category-row:not(.category-row--depth-0)::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--guide, 0px);
+  width: 1px;
+  background: var(--color-border);
+}
+
+.category-row.is-match .category-row__main strong {
+  color: var(--color-primary);
 }
 
 .category-row:last-child {
@@ -72,7 +98,7 @@
 }
 
 .category-row:hover {
-  background: var(--color-surface-subtle);
+  background: var(--color-primary-tint);
 }
 
 .category-row.is-hidden .category-row__main,
@@ -126,6 +152,13 @@
   white-space: nowrap;
 }
 
+.category-row__ar {
+  margin-inline-start: 8px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
 .category-row__meta {
   overflow: hidden;
   font-size: var(--text-xs);
@@ -142,16 +175,42 @@
 }
 
 .category-row__count {
-  min-width: 64px;
-  font-size: var(--text-xs);
-  text-align: end;
-  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 72px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-success);
+  background: var(--color-success-soft);
 }
 
+.category-row__count.is-zero {
+  color: var(--color-text-muted);
+  background: var(--color-neutral-soft);
+}
+
+/* Row tools appear on hover or keyboard focus, so the tree stays calm */
 .category-row__actions {
   display: flex;
   gap: 2px;
   flex-shrink: 0;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.category-row:hover .category-row__actions,
+.category-row:focus-within .category-row__actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .category-row__actions {
+    opacity: 1;
+  }
 }
 
 /* ---------- Admin form ---------- */

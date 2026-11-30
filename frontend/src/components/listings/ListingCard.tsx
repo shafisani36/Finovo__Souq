@@ -60,7 +60,10 @@ export function ListingCard({ listing, showSave = true }: { listing: Listing; sh
         {showSave && <SaveButton listingId={listing.id} className="listing-card__save" />}
       </div>
       <div className="listing-card__body">
-        <p className="listing-card__price tabular">{formatPrice(listing.price, listing.listingType)}</p>
+        <p className="listing-card__price tabular">
+          {formatPrice(listing.price, listing.listingType)}
+          {listing.negotiable && <span className="negotiable-tag negotiable-tag--sm">{t('Negotiable')}</span>}
+        </p>
         <h3 className="listing-card__title">{listing.title}</h3>
         <div className="listing-card__facts">
           <KeyFacts listing={listing} />

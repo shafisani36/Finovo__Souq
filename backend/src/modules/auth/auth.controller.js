@@ -2,6 +2,7 @@
 import asyncHandler from '../../utils/asyncHandler.js'
 import ApiResponse from '../../utils/ApiResponse.js'
 import ApiError from '../../utils/ApiError.js'
+import { toText } from '../../utils/pagination.js'
 
 import {
   registerUser,
@@ -86,7 +87,7 @@ export const login = asyncHandler(async (req, res) => {
 })
 
 export const logout = asyncHandler(async (req, res) => {
-  await logoutUser(req.body.sessionId, req.user.id)
+  await logoutUser(toText(req.body.sessionId), req.user.id)
 
   res.clearCookie('refreshToken', {
     httpOnly: true,
@@ -112,15 +113,6 @@ export const logoutAll = asyncHandler(async (req, res) => {
 
   res.status(200).json(
     new ApiResponse(200, null, 'All devices logged out successfully')
-  )
-})
-
-
-export const testAuth = asyncHandler(async (req, res) => {
-  res.status(200).json(
-    new ApiResponse(200, {
-      user: req.user,
-    }, 'Authentication successful')
   )
 })
 

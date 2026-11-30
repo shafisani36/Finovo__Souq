@@ -1,11 +1,35 @@
 import { apiClient } from '../api/client';
 import { endpoints } from '../api/endpoints';
-import type { AdminStore, AdminCategory, CategoryPayload, Listing, ListingReport, ModerationLogEntry, Paginated, Payment, PaymentStatus, ReportStatus, User, UserStatus } from '../types';
+import type {
+  AdminChatPage,
+  AdminChatView,
+  AdminConversation,
+  AdminStore,
+  AdminCategory,
+  CategoryPayload,
+  Listing,
+  ListingStatus,
+  ListingReport,
+  ModerationLogEntry,
+  Paginated,
+  Payment,
+  PaymentStatus,
+  ReportStatus,
+  ReportSummary,
+  StoreStatus,
+  User,
+  UserStatus,
+} from '../types';
 import { categoriesService } from './categories.service';
 
 export const adminService = {
   moderationQueue(params: { status?: string; category?: string; q?: string; page?: number }): Promise<Paginated<Listing>> {
     return apiClient.get<Paginated<Listing>>(endpoints.admin.moderationQueue, { params });
+  },
+
+  /** Number of ads in each status; statuses with no ads are left out */
+  moderationCounts(): Promise<Partial<Record<ListingStatus, number>>> {
+    return apiClient.get<Partial<Record<ListingStatus, number>>>(endpoints.admin.moderationCounts);
   },
 
   approve(listingId: string): Promise<Listing> {
@@ -35,6 +59,10 @@ export const adminService = {
     return apiClient.get<Paginated<Payment>>(endpoints.admin.payments, { params });
   },
 
+  storeCounts(): Promise<Record<StoreStatus, number>> {
+    return apiClient.get<Record<StoreStatus, number>>(endpoints.admin.storeCounts);
+  },
+
   stores(params: { status?: string; q?: string; page?: number }): Promise<Paginated<AdminStore>> {
     return apiClient.get<Paginated<AdminStore>>(endpoints.admin.stores, { params });
   },
@@ -52,6 +80,20 @@ export const adminService = {
   /** Refunds the seller in full; the reason is sent to them */
   rejectPayment(paymentId: string, reason: string): Promise<Payment> {
     return apiClient.post<Payment>(endpoints.admin.rejectPayment(paymentId), { reason });
+  },
+
+  /** Chats for the safety team; "review" holds chats with scam signs or voice messages nobody has checked yet */
+  conversations(params: { view?: AdminChatView; q?: string; page?: number }): Promise<Paginated<AdminConversation>> {
+    return apiClient.get<Paginated<AdminConversation>>(endpoints.admin.conversations, { params });
+  },
+
+  /** Every message, deleted ones included; opening a chat is written to the activity log */
+  conversationMessages(conversationId: string, before?: string): Promise<AdminChatPage> {
+    return apiClient.get<AdminChatPage>(endpoints.admin.conversationMessages(conversationId), { params: { before } });
+  },
+
+  markConversationReviewed(conversationId: string): Promise<AdminConversation> {
+    return apiClient.post<AdminConversation>(endpoints.admin.conversationReviewed(conversationId));
   },
 
   /** Permanent: erases the account's personal details, ads, photos and messages */
@@ -104,8 +146,12 @@ export const adminService = {
     categoriesService.clearCache();
   },
 
-  reports(params: { status?: string; page?: number }): Promise<Paginated<ListingReport>> {
+  reports(params: { status?: string; reason?: string; page?: number }): Promise<Paginated<ListingReport>> {
     return apiClient.get<Paginated<ListingReport>>(endpoints.admin.reports, { params });
+  },
+
+  reportSummary(): Promise<ReportSummary> {
+    return apiClient.get<ReportSummary>(endpoints.admin.reportSummary);
   },
 
   setReportStatus(reportId: string, status: ReportStatus): Promise<ListingReport> {

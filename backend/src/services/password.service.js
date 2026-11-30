@@ -2,14 +2,12 @@
 import bcrypt from 'bcrypt'
 
 const SALT_ROUNDS = 12
+// Compared against when the email is unknown, so a wrong email takes as long as a wrong password
+const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', SALT_ROUNDS)
 
-export const hashPassword = async (password) => {
-  return bcrypt.hash(password, SALT_ROUNDS)
-}
+export const hashPassword = (password) => bcrypt.hash(password, SALT_ROUNDS)
 
-export const comparePassword = async (password, hashedPassword) => {
-  return bcrypt.compare(password, hashedPassword)
-}
+export const comparePassword = (password, hashedPassword) => bcrypt.compare(password, hashedPassword ?? DUMMY_HASH)
 
 
 export const validatePassword = (password) => {

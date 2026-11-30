@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CheckCircle2, Eye, Hourglass, MoreHorizontal, Pencil, PlusCircle, RefreshCw, RotateCcw, Send, Sparkles, Undo2 } from 'lucide-react';
+import { CheckCircle2, Clock3, Eye, FileEdit, Hourglass, MoreHorizontal, Pencil, PlusCircle, Radio, RefreshCw, RotateCcw, Send, Sparkles, Undo2 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getErrorMessage } from '../../api/errors';
 import { PageHeader } from '../../components/dashboard/PageHeader';
@@ -7,8 +7,11 @@ import { ListingImage } from '../../components/listings/ListingImage';
 import { PromoteAdModal } from '../../components/listings/PromoteAdModal';
 import { Badge, ListingStatusBadge } from '../../components/ui/Badge';
 import { Button, ButtonLink } from '../../components/ui/Button';
+import { LineTabs } from '../../components/ui/LineTabs';
+import { MiniStat } from '../../components/ui/MiniStat';
 import { Modal } from '../../components/ui/Modal';
 import { Pagination } from '../../components/ui/Pagination';
+import { Panel } from '../../components/ui/Panel';
 import { EmptyState, ErrorState, SkeletonBlock } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast-context';
 import { useAsync } from '../../hooks/useAsync';
@@ -20,7 +23,9 @@ import type { Listing, ListingStatus } from '../../types';
 import { formatDate, formatNumber, formatPrice, formatRelative } from '../../utils/format';
 import { t } from '../../i18n';
 
-const TABS: { value: ListingStatus | 'all'; label: string }[] = [
+type StatusTab = ListingStatus | 'all';
+
+const TABS: { value: StatusTab; label: string }[] = [
   { value: 'all', label: t('All') },
   { value: 'published', label: t('Live') },
   { value: 'pending_review', label: t('In review') },
@@ -62,6 +67,10 @@ export function MyListingsPage() {
   const status = searchParams.get('status') ?? 'all';
   const page = Number(searchParams.get('page')) || 1;
   const listings = useAsync(() => listingsService.mine({ status, page }), [status, page]);
+  const summary = useAsync(() => listingsService.mineSummary(), []);
+  const count = (s: ListingStatus) => summary.data?.byStatus[s] ?? 0;
+  const total = summary.data ? Object.values(summary.data.byStatus).reduce((sum, n) => sum + (n ?? 0), 0) : undefined;
+  const show = (value: StatusTab) => setSearchParams(value === 'all' ? {} : { status: value });
   const settings = useAsync(() => settingsService.get(), []);
   const promotions = settings.data?.promotions;
   const [promoting, setPromoting] = useState<Listing | null>(null);
@@ -119,6 +128,7 @@ export function MyListingsPage() {
       toast.show({ title: SUCCESS_TITLE[type], message: listing.title });
       setPending(null);
       void listings.refresh();
+      summary.reload();
     } catch (error) {
       toast.show({ title: t('Could not update the ad'), message: getErrorMessage(error), tone: 'error' });
     } finally {
@@ -163,147 +173,170 @@ export function MyListingsPage() {
           </ButtonLink>
         }
       />
-      <section className="card">
-        <div className="toolbar">
-          <div className="segmented segmented--scroll" role="tablist" aria-label={t('Status')}>
-            {TABS.map((tab) => (
-              <button
-                key={tab.value}
-                type="button"
-                role="tab"
-                aria-selected={status === tab.value}
-                className="segmented__item"
-                onClick={() => setSearchParams(tab.value === 'all' ? {} : { status: tab.value })}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+      <div className="page-stack">
+        <div className="mini-stats">
+          <MiniStat
+            icon={<Radio size={20} />}
+            tone="success"
+            label={t('Live')}
+            value={summary.data ? formatNumber(count('published')) : '-'}
+            active={status === 'published'}
+            onClick={() => show('published')}
+          />
+          <MiniStat
+            icon={<Clock3 size={20} />}
+            tone="warning"
+            label={t('In review')}
+            value={summary.data ? formatNumber(count('pending_review')) : '-'}
+            active={status === 'pending_review'}
+            onClick={() => show('pending_review')}
+          />
+          <MiniStat
+            icon={<FileEdit size={20} />}
+            tone="info"
+            label={t('Needs changes')}
+            value={summary.data ? formatNumber(count('changes_required')) : '-'}
+            active={status === 'changes_required'}
+            onClick={() => show('changes_required')}
+          />
+          <MiniStat icon={<Eye size={20} />} tone="primary" label={t('Total views')} value={summary.data ? formatNumber(summary.data.views) : '-'} hint={t('Across all your ads')} />
         </div>
 
-        {listings.error ? (
-          <ErrorState error={listings.error} onRetry={listings.reload} />
-        ) : listings.isLoading || !listings.data ? (
-          <SkeletonBlock height={320} />
-        ) : listings.data.items.length === 0 ? (
-          <EmptyState
-            title={status === 'all' ? t('You have no ads yet') : t('No ads with this status')}
-            text={t('Ads you post appear here with their review status.')}
-            action={
-              <ButtonLink to="/account/listings/new" variant="primary" icon={<PlusCircle size={16} />}>
-                {t('Post an ad')}
-              </ButtonLink>
-            }
-          />
-        ) : (
-          <>
-            <ul className="my-listings">
-              {listings.data.items.map((l) => {
-                const actions = actionsFor(l);
-                return (
-                  <li key={l.id} className="my-listing">
-                    <div className="my-listing__thumb">
-                      <ListingImage listing={l} iconSize={28} />
-                    </div>
-                    <div className="my-listing__body">
-                      <div className="my-listing__top">
-                        <ListingStatusBadge status={l.status} availability={l.availability} />
-                        {l.status === 'published' && l.featuredUntil && (
-                          <Badge tone="primary" icon={<Sparkles size={12} />}>
-                            {t('Featured until')} {formatDate(l.featuredUntil)}
-                          </Badge>
-                        )}
-                        {l.status === 'published' && l.expiresAt ? (
-                          <span className={canRenew(l) ? 'my-listing__expiry is-soon' : 'text-muted'}>
-                            {canRenew(l) && <Hourglass size={13} />} {t('Live until')} {formatDate(l.expiresAt)}
-                          </span>
-                        ) : (
-                          <span className="text-muted">
-                            {t('Updated')} {formatRelative(l.updatedAt)}
-                          </span>
-                        )}
+        <Panel title={t('Your ads')} subtitle={listings.data ? t('{count} ads in this view', { count: formatNumber(listings.data.total) }) : undefined} flush>
+          <div className="panel__tabs">
+            <LineTabs<StatusTab>
+              label={t('Status')}
+              value={status as StatusTab}
+              onChange={show}
+              tabs={TABS.map((tab) => ({ ...tab, count: tab.value === 'all' ? total : summary.data ? count(tab.value) : undefined }))}
+            />
+          </div>
+          {listings.error ? (
+            <ErrorState error={listings.error} onRetry={listings.reload} />
+          ) : listings.isLoading || !listings.data ? (
+            <div className="panel__body">
+              <SkeletonBlock height={320} />
+            </div>
+          ) : listings.data.items.length === 0 ? (
+            <EmptyState
+              title={status === 'all' ? t('You have no ads yet') : t('No ads with this status')}
+              text={t('Ads you post appear here with their review status.')}
+              action={
+                <ButtonLink to="/account/listings/new" variant="primary" icon={<PlusCircle size={16} />}>
+                  {t('Post an ad')}
+                </ButtonLink>
+              }
+            />
+          ) : (
+            <>
+              <ul className="my-listings">
+                {listings.data.items.map((l) => {
+                  const actions = actionsFor(l);
+                  return (
+                    <li key={l.id} className="my-listing">
+                      <div className="my-listing__thumb">
+                        <ListingImage listing={l} iconSize={28} />
                       </div>
-                      <h3 className="my-listing__title">{l.title}</h3>
-                      <p className="my-listing__meta">
-                        <strong className="tabular">{formatPrice(l.price, l.listingType)}</strong>
-                        <span>{l.categoryName}</span>
-                        <span>{t(l.city)}</span>
-                        <span className="tabular">
-                          <Eye size={13} /> {formatNumber(l.views)}
-                        </span>
-                      </p>
-                      {l.moderationNote && (l.status === 'changes_required' || l.status === 'rejected' || l.status === 'hidden') && (
-                        <p className={`my-listing__note${l.status === 'changes_required' ? '' : ' my-listing__note--danger'}`}>
-                          <strong>{t('Moderator:')}</strong> {l.moderationNote}
-                        </p>
-                      )}
-                    </div>
-                    <div className="my-listing__actions">
-                      {l.status === 'changes_required' ? (
-                        <ButtonLink to={`/account/listings/${l.id}/edit`} size="sm" variant="primary" icon={<Pencil size={14} />}>
-                          {t('Fix and resubmit')}
-                        </ButtonLink>
-                      ) : l.status === 'expired' ? (
-                        <Button size="sm" variant="primary" icon={<RefreshCw size={14} />} onClick={() => setPending({ type: 'renew', listing: l })}>
-                          {t('Renew')}
-                        </Button>
-                      ) : (
-                        <ButtonLink to={`/listings/${l.id}`} size="sm" icon={<Eye size={14} />}>
-                          {t('View')}
-                        </ButtonLink>
-                      )}
-                      {actions.length > 0 && (
-                        <div className="dropdown">
-                          <button
-                            type="button"
-                            className="icon-btn icon-btn--sm"
-                            aria-label={t('More actions for {title}', {
-                              title: l.title,
-                            })}
-                            aria-expanded={menuFor === l.id}
-                            onClick={() => setMenuFor(menuFor === l.id ? null : l.id)}
-                          >
-                            <MoreHorizontal size={16} />
-                          </button>
-                          {menuFor === l.id && (
-                            <div className="dropdown__menu" role="menu" onMouseLeave={() => setMenuFor(null)}>
-                              {actions.map((a) =>
-                                a.key === 'edit' ? (
-                                  <Link key={a.key} to={`/account/listings/${l.id}/edit`} className="dropdown__item" role="menuitem">
-                                    {a.icon} {a.label}
-                                  </Link>
-                                ) : (
-                                  <button
-                                    key={a.key}
-                                    type="button"
-                                    role="menuitem"
-                                    className={`dropdown__item${a.key === 'withdraw' ? ' dropdown__item--danger' : ''}`}
-                                    onClick={() => {
-                                      setMenuFor(null);
-                                      a.onClick();
-                                    }}
-                                  >
-                                    {a.icon} {a.label}
-                                  </button>
-                                ),
-                              )}
-                            </div>
+                      <div className="my-listing__body">
+                        <div className="my-listing__top">
+                          <ListingStatusBadge status={l.status} availability={l.availability} />
+                          {l.status === 'published' && l.featuredUntil && (
+                            <Badge tone="primary" icon={<Sparkles size={12} />}>
+                              {t('Featured until')} {formatDate(l.featuredUntil)}
+                            </Badge>
+                          )}
+                          {l.status === 'published' && l.expiresAt ? (
+                            <span className={canRenew(l) ? 'my-listing__expiry is-soon' : 'text-muted'}>
+                              {canRenew(l) && <Hourglass size={13} />} {t('Live until')} {formatDate(l.expiresAt)}
+                            </span>
+                          ) : (
+                            <span className="text-muted">
+                              {t('Updated')} {formatRelative(l.updatedAt)}
+                            </span>
                           )}
                         </div>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-            <Pagination
-              page={listings.data.page}
-              totalPages={listings.data.totalPages}
-              onChange={(p) => setSearchParams({ ...(status !== 'all' ? { status } : {}), ...(p > 1 ? { page: String(p) } : {}) })}
-            />
-          </>
-        )}
-      </section>
+                        <h3 className="my-listing__title">{l.title}</h3>
+                        <p className="my-listing__meta">
+                          <strong className="tabular">{formatPrice(l.price, l.listingType)}</strong>
+                          <span>{l.categoryName}</span>
+                          <span>{t(l.city)}</span>
+                          <span className="tabular">
+                            <Eye size={13} /> {formatNumber(l.views)}
+                          </span>
+                        </p>
+                        {l.moderationNote && (l.status === 'changes_required' || l.status === 'rejected' || l.status === 'hidden') && (
+                          <p className={`my-listing__note${l.status === 'changes_required' ? '' : ' my-listing__note--danger'}`}>
+                            <strong>{t('Moderator:')}</strong> {l.moderationNote}
+                          </p>
+                        )}
+                      </div>
+                      <div className="my-listing__actions">
+                        {l.status === 'changes_required' ? (
+                          <ButtonLink to={`/account/listings/${l.id}/edit`} size="sm" variant="primary" icon={<Pencil size={14} />}>
+                            {t('Fix and resubmit')}
+                          </ButtonLink>
+                        ) : l.status === 'expired' ? (
+                          <Button size="sm" variant="primary" icon={<RefreshCw size={14} />} onClick={() => setPending({ type: 'renew', listing: l })}>
+                            {t('Renew')}
+                          </Button>
+                        ) : (
+                          <ButtonLink to={`/listings/${l.id}`} size="sm" icon={<Eye size={14} />}>
+                            {t('View')}
+                          </ButtonLink>
+                        )}
+                        {actions.length > 0 && (
+                          <div className="dropdown">
+                            <button
+                              type="button"
+                              className="icon-btn icon-btn--sm"
+                              aria-label={t('More actions for {title}', {
+                                title: l.title,
+                              })}
+                              aria-expanded={menuFor === l.id}
+                              onClick={() => setMenuFor(menuFor === l.id ? null : l.id)}
+                            >
+                              <MoreHorizontal size={16} />
+                            </button>
+                            {menuFor === l.id && (
+                              <div className="dropdown__menu" role="menu" onMouseLeave={() => setMenuFor(null)}>
+                                {actions.map((a) =>
+                                  a.key === 'edit' ? (
+                                    <Link key={a.key} to={`/account/listings/${l.id}/edit`} className="dropdown__item" role="menuitem">
+                                      {a.icon} {a.label}
+                                    </Link>
+                                  ) : (
+                                    <button
+                                      key={a.key}
+                                      type="button"
+                                      role="menuitem"
+                                      className={`dropdown__item${a.key === 'withdraw' ? ' dropdown__item--danger' : ''}`}
+                                      onClick={() => {
+                                        setMenuFor(null);
+                                        a.onClick();
+                                      }}
+                                    >
+                                      {a.icon} {a.label}
+                                    </button>
+                                  ),
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <Pagination
+                page={listings.data.page}
+                totalPages={listings.data.totalPages}
+                onChange={(p) => setSearchParams({ ...(status !== 'all' ? { status } : {}), ...(p > 1 ? { page: String(p) } : {}) })}
+              />
+            </>
+          )}
+        </Panel>
+      </div>
 
       {promotions?.enabled && <PromoteAdModal key={promoting?.id ?? 'none'} listing={promoting} packages={promotions.packages} onClose={() => setPromoting(null)} />}
 

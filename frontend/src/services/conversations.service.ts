@@ -1,6 +1,6 @@
 import { apiClient } from '../api/client';
 import { endpoints } from '../api/endpoints';
-import type { Conversation, Message, MessagePage } from '../types';
+import type { Conversation, ConversationReview, Message, MessagePage, Review, ReviewTag } from '../types';
 
 export const conversationsService = {
   list(): Promise<Conversation[]> {
@@ -38,6 +38,20 @@ export const conversationsService = {
     return apiClient.delete<Message>(endpoints.conversations.message(conversationId, messageId));
   },
 
+  /** Buyer only; replaces the buyer's earlier offer that is still waiting */
+  makeOffer(conversationId: string, amount: number): Promise<Message> {
+    return apiClient.post<Message>(endpoints.conversations.offers(conversationId), { amount });
+  },
+  /** accept / decline for the seller, withdraw for the buyer */
+  answerOffer(conversationId: string, messageId: string, action: 'accept' | 'decline' | 'withdraw'): Promise<Message> {
+    return apiClient.patch<Message>(endpoints.conversations.offer(conversationId, messageId), { action });
+  },
+  review(conversationId: string): Promise<ConversationReview> {
+    return apiClient.get<ConversationReview>(endpoints.conversations.review(conversationId));
+  },
+  saveReview(conversationId: string, review: { rating: number; tags: ReviewTag[]; comment: string }): Promise<Review> {
+    return apiClient.put<Review>(endpoints.conversations.review(conversationId), review);
+  },
   setBlocked(conversationId: string, blocked: boolean): Promise<void> {
     const path = endpoints.conversations.block(conversationId);
     return blocked ? apiClient.post<void>(path) : apiClient.delete<void>(path);

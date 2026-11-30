@@ -16,3 +16,6 @@ export const paginated = (items, total, { page, pageSize }) => ({
 export const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 export const toText = (value) => (typeof value === 'string' ? value.trim() : '')
+
+/** Reads a fixed option by a key the client sent; inherited keys such as "constructor" never match */
+export const pick = (options, key) => (typeof key === 'string' && Object.hasOwn(options, key) ? options[key] : undefined)

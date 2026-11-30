@@ -1,10 +1,14 @@
 import { useState } from 'react';
-import { BellOff, BellRing, Heart, Search, Trash2 } from 'lucide-react';
+import { BellRing, Heart, Search, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getErrorMessage } from '../../api/errors';
 import { PageHeader } from '../../components/dashboard/PageHeader';
 import { ListingCard, ListingCardSkeleton } from '../../components/listings/ListingCard';
 import { ButtonLink } from '../../components/ui/Button';
+import { LineTabs } from '../../components/ui/LineTabs';
+import { MiniStat } from '../../components/ui/MiniStat';
+import { Panel } from '../../components/ui/Panel';
+import { Switch } from '../../components/ui/Switch';
 import { EmptyState, ErrorState, SkeletonBlock } from '../../components/ui/States';
 import { useToast } from '../../components/ui/toast-context';
 import { useSavedListings } from '../../features/saved/saved-context';
@@ -12,7 +16,7 @@ import type { SavedSearch } from '../../types';
 import { useAsync } from '../../hooks/useAsync';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { savedService } from '../../services/saved.service';
-import { formatRelative } from '../../utils/format';
+import { formatNumber, formatRelative } from '../../utils/format';
 import { savedSearchLink } from '../../utils/search';
 import { t } from '../../i18n';
 
@@ -64,112 +68,129 @@ export function SavedPage() {
   return (
     <>
       <PageHeader title={t('Saved')} subtitle={t('Ads and searches you saved for later.')} />
-      <div className="segmented" role="tablist" aria-label={t('Saved items')} style={{ marginBottom: 'var(--space-6)' }}>
-        <button type="button" role="tab" aria-selected={tab === 'ads'} className="segmented__item" onClick={() => setTab('ads')}>
-          <Heart size={15} /> {t('Saved ads')} {listings.data ? `(${visibleListings.length})` : ''}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'searches'} className="segmented__item" onClick={() => setTab('searches')}>
-          <Search size={15} /> {t('Saved searches')} {searches.data ? `(${searches.data.length})` : ''}
-        </button>
-      </div>
+      <div className="page-stack">
+        <div className="mini-stats">
+          <MiniStat
+            icon={<Heart size={20} />}
+            tone="danger"
+            label={t('Saved ads')}
+            value={listings.data ? formatNumber(visibleListings.length) : '-'}
+            active={tab === 'ads'}
+            onClick={() => setTab('ads')}
+          />
+          <MiniStat
+            icon={<Search size={20} />}
+            label={t('Saved searches')}
+            value={searches.data ? formatNumber(searches.data.length) : '-'}
+            active={tab === 'searches'}
+            onClick={() => setTab('searches')}
+          />
+          <MiniStat
+            icon={<BellRing size={20} />}
+            tone="success"
+            label={t('Alerts on')}
+            value={searches.data ? formatNumber(searches.data.filter((x) => x.alertsEnabled).length) : '-'}
+            hint={t('New ads that match notify you')}
+          />
+        </div>
 
-      {tab === 'ads' &&
-        (listings.error ? (
-          <ErrorState error={listings.error} onRetry={listings.reload} />
-        ) : listings.isLoading ? (
-          <div className="listing-grid listing-grid--3">
-            {Array.from({ length: 3 }, (_, i) => (
-              <ListingCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : visibleListings.length === 0 ? (
-          <div className="card">
-            <EmptyState
-              icon={<Heart size={26} />}
-              title={t('No saved ads')}
-              text={t('Tap the heart on any ad to save it here.')}
-              action={
-                <ButtonLink to="/search" variant="primary">
-                  {t('Browse ads')}
-                </ButtonLink>
-              }
-            />
-          </div>
-        ) : (
-          <div className="listing-grid listing-grid--3">
-            {visibleListings.map((l) => (
-              <ListingCard key={l.id} listing={l} />
-            ))}
-          </div>
-        ))}
+        <LineTabs<'ads' | 'searches'>
+          label={t('Saved items')}
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: 'ads', label: t('Saved ads'), count: listings.data ? visibleListings.length : undefined },
+            { value: 'searches', label: t('Saved searches'), count: searches.data?.length },
+          ]}
+        />
 
-      {tab === 'searches' && (
-        <section className="card">
-          {searches.error ? (
-            <ErrorState error={searches.error} onRetry={searches.reload} />
-          ) : searches.isLoading || !searches.data ? (
-            <SkeletonBlock height={160} />
-          ) : searches.data.length === 0 ? (
-            <EmptyState
-              icon={<Search size={26} />}
-              title={t('No saved searches')}
-              text={t('Run a search with filters, then choose Save search.')}
-              action={<ButtonLink to="/search">{t('Start searching')}</ButtonLink>}
-            />
-          ) : (
-            <ul className="saved-searches">
-              {searches.data.map((s) => (
-                <li key={s.id}>
-                  <Link to={savedSearchLink(s)} className="saved-searches__link">
-                    <span className="saved-searches__icon">
-                      <Search size={16} />
-                    </span>
-                    <span>
-                      <strong>{s.label}</strong>
-                      <span className="text-muted">
-                        {t('Saved')} {formatRelative(s.createdAt)}
-                      </span>
-                    </span>
-                  </Link>
-                  <button
-                    type="button"
-                    className={`icon-btn icon-btn--sm${s.alertsEnabled ? ' is-on' : ''}`}
-                    aria-pressed={s.alertsEnabled}
-                    aria-label={
-                      s.alertsEnabled
-                        ? t('Turn off alerts for {label}', {
-                            label: s.label,
-                          })
-                        : t('Turn on alerts for {label}', {
-                            label: s.label,
-                          })
-                    }
-                    title={s.alertsEnabled ? t('Alerts on') : t('Alerts off')}
-                    disabled={removing === s.id}
-                    onClick={() => toggleAlerts(s)}
-                  >
-                    {s.alertsEnabled ? <BellRing size={15} /> : <BellOff size={15} />}
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn--sm"
-                    aria-label={t('Delete saved search {label}', {
-                      label: s.label,
-                    })}
-                    disabled={removing === s.id}
-                    onClick={() => removeSearch(s.id)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </li>
+        {tab === 'ads' &&
+          (listings.error ? (
+            <ErrorState error={listings.error} onRetry={listings.reload} />
+          ) : listings.isLoading ? (
+            <div className="listing-grid listing-grid--3">
+              {Array.from({ length: 3 }, (_, i) => (
+                <ListingCardSkeleton key={i} />
               ))}
-            </ul>
-          )}
-          <p className="text-muted" style={{ marginTop: 'var(--space-4)', fontSize: 'var(--text-sm)' }}>
-            {t('With alerts on, you get a notification when a new ad matches the search (at most one per search each hour).')}
-          </p>
-        </section>
-      )}
+            </div>
+          ) : visibleListings.length === 0 ? (
+            <div className="panel">
+              <EmptyState
+                icon={<Heart size={26} />}
+                title={t('No saved ads')}
+                text={t('Tap the heart on any ad to save it here.')}
+                action={
+                  <ButtonLink to="/search" variant="primary">
+                    {t('Browse ads')}
+                  </ButtonLink>
+                }
+              />
+            </div>
+          ) : (
+            <div className="listing-grid listing-grid--3">
+              {visibleListings.map((l) => (
+                <ListingCard key={l.id} listing={l} />
+              ))}
+            </div>
+          ))}
+
+        {tab === 'searches' && (
+          <Panel title={t('Saved searches')} subtitle={t('With alerts on, you get a notification when a new ad matches the search (at most one per search each hour).')} flush>
+            {searches.error ? (
+              <ErrorState error={searches.error} onRetry={searches.reload} />
+            ) : searches.isLoading || !searches.data ? (
+              <div className="panel__body">
+                <SkeletonBlock height={160} />
+              </div>
+            ) : searches.data.length === 0 ? (
+              <EmptyState
+                icon={<Search size={26} />}
+                title={t('No saved searches')}
+                text={t('Run a search with filters, then choose Save search.')}
+                action={<ButtonLink to="/search">{t('Start searching')}</ButtonLink>}
+              />
+            ) : (
+              <ul className="saved-searches">
+                {searches.data.map((s) => (
+                  <li key={s.id}>
+                    <Link to={savedSearchLink(s)} className="saved-searches__link">
+                      <span className="saved-searches__icon">
+                        <Search size={16} />
+                      </span>
+                      <span>
+                        <strong>{s.label}</strong>
+                        <span className="text-muted">
+                          {t('Saved')} {formatRelative(s.createdAt)}
+                        </span>
+                      </span>
+                    </Link>
+                    <span className="saved-searches__alerts">
+                      <span className="hide-sm">{s.alertsEnabled ? t('Alerts on') : t('Alerts off')}</span>
+                      <Switch
+                        label={s.alertsEnabled ? t('Turn off alerts for {label}', { label: s.label }) : t('Turn on alerts for {label}', { label: s.label })}
+                        checked={s.alertsEnabled}
+                        disabled={removing === s.id}
+                        onChange={() => void toggleAlerts(s)}
+                      />
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--sm"
+                      aria-label={t('Delete saved search {label}', {
+                        label: s.label,
+                      })}
+                      disabled={removing === s.id}
+                      onClick={() => removeSearch(s.id)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        )}
+      </div>
     </>
   );
 }

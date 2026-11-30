@@ -6,17 +6,69 @@ import { paymentsAvailable } from '../../services/stripe.service.js'
 const CACHE_TTL_MS = 60_000
 let cached = null
 
+/**
+ * Sentences of our own legal text that a later release changed. A page that still has the old
+ * sentence gets the new one; a sentence an admin rewrote is left alone.
+ */
+const PAGE_TEXT_UPDATES = [
+  {
+    slug: 'terms',
+    from: ['- Do not ask for payment outside a safe, in-person deal.', '- لا تطلب الدفع خارج صفقة آمنة تتم وجهًا لوجه.'],
+    to: [
+      '- Do not ask for payment outside a safe, in-person deal.\n- Our safety team can read chats, including photos and voice messages, to stop scams and enforce these terms.',
+      '- لا تطلب الدفع خارج صفقة آمنة تتم وجهًا لوجه.\n- يمكن لفريق السلامة لدينا قراءة المحادثات، بما فيها الصور والرسائل الصوتية، لمنع الاحتيال وتطبيق هذه الشروط.',
+    ],
+    marker: ['Our safety team can read chats', 'يمكن لفريق السلامة لدينا قراءة المحادثات'],
+  },
+  {
+    slug: 'privacy',
+    from: ['Chats are visible only to the two people in them; our team may review a conversation when it is reported.', 'المحادثات لا يراها إلا طرفاها، وقد يراجع فريقنا المحادثة عند الإبلاغ عنها.'],
+    to: [
+      'Chats are visible to the two people in them and to our safety team, who review conversations to stop scams and to handle reports.',
+      'المحادثات يراها طرفاها وفريق السلامة لدينا، الذي يراجع المحادثات لمنع الاحتيال ومعالجة البلاغات.',
+    ],
+  },
+  {
+    slug: 'privacy',
+    from: ['voice notes you send to other users.\n', 'والرسائل الصوتية التي ترسلها إلى المستخدمين الآخرين.\n'],
+    to: [
+      'voice notes you send to other users. Messages you delete disappear from the chat but are kept for our safety team for 90 days.\n',
+      'والرسائل الصوتية التي ترسلها إلى المستخدمين الآخرين. الرسائل التي تحذفها تختفي من المحادثة لكن يحتفظ بها فريق السلامة لمدة 90 يومًا.\n',
+    ],
+  },
+]
+
+/** Brings our own sentences up to date; returns the English and Arabic text after the update */
+export const updatePageText = (page, slug) => {
+  const next = { body: page.body, bodyAr: page.bodyAr }
+  for (const update of PAGE_TEXT_UPDATES.filter((u) => u.slug === slug)) {
+    for (const [i, field] of ['body', 'bodyAr'].entries()) {
+      const text = next[field]
+      if (typeof text !== 'string' || !text.includes(update.from[i]) || (update.marker && text.includes(update.marker[i]))) continue
+      next[field] = text.replace(update.from[i], update.to[i])
+    }
+  }
+  return next
+}
+
 // Settings added in a later release get their default value once, without touching what admins already changed
 const addMissingDefaults = async (doc) => {
   const $set = {}
   for (const slug of PAGE_SLUGS) {
     const page = doc.pages?.[slug]
-    if (!page) $set[`pages.${slug}`] = { ...DEFAULT_SETTINGS.pages[slug], titleAr: ARABIC_PAGES[slug].title, bodyAr: ARABIC_PAGES[slug].body, updatedAt: new Date() }
-    // Pages saved before Arabic existed get the Arabic text only if the English text is still ours
-    else if (page.bodyAr === undefined && page.body === DEFAULT_SETTINGS.pages[slug].body) {
-      $set[`pages.${slug}.titleAr`] = ARABIC_PAGES[slug].title
-      $set[`pages.${slug}.bodyAr`] = ARABIC_PAGES[slug].body
+    if (!page) {
+      $set[`pages.${slug}`] = { ...DEFAULT_SETTINGS.pages[slug], titleAr: ARABIC_PAGES[slug].title, bodyAr: ARABIC_PAGES[slug].body, updatedAt: new Date() }
+      continue
     }
+    const next = updatePageText(page, slug)
+    // Pages saved before Arabic existed get the Arabic text only if the English text is still ours
+    if (page.bodyAr === undefined && next.body === DEFAULT_SETTINGS.pages[slug].body) {
+      next.bodyAr = ARABIC_PAGES[slug].body
+      $set[`pages.${slug}.titleAr`] = ARABIC_PAGES[slug].title
+    }
+    const changed = ['body', 'bodyAr'].filter((field) => next[field] !== page[field])
+    for (const field of changed) $set[`pages.${slug}.${field}`] = next[field]
+    if (changed.includes('body') || (changed.includes('bodyAr') && page.bodyAr !== undefined)) $set[`pages.${slug}.updatedAt`] = new Date()
   }
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS.listings)) if (doc.listings?.[key] === undefined) $set[`listings.${key}`] = value
   if (!doc.promotions?.packages) $set.promotions = DEFAULT_SETTINGS.promotions

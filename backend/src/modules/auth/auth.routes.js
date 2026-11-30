@@ -5,7 +5,6 @@ import {
   login,
   logout,
   logoutAll,
-  testAuth,
   refresh,
   forgotPassword,
   verifyPasswordResetCode,
@@ -26,9 +25,5 @@ router.post('/password/reset', authLimiter, resetPasswordWithToken)
 
 router.post('/logout', authenticate, logout)
 router.post('/logout-all', authenticate, logoutAll)
-
-router.get('/me', authenticate, testAuth)
-
-
 
 export default router

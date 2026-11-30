@@ -1,6 +1,6 @@
 import User from '../users/user.model.js'
 import { categorySummary, getCategoryTree } from '../categories/category.tree.js'
-import { publicUrl } from '../../services/storage.service.js'
+import { listingPhotoUrl, publicUrl } from '../../services/storage.service.js'
 import Listing, { PUBLIC_FILTER } from './listing.model.js'
 
 /**
@@ -40,13 +40,14 @@ export const toListingViews = async (docs) => {
       title: d.title,
       description: d.description,
       price: d.price,
+      negotiable: Boolean(d.negotiable),
       currency: d.currency,
       city: d.city,
       district: d.district,
       attributes: d.attributes ?? {},
       status: d.status,
       availability: d.availability,
-      photos: d.photos.map((p, position) => ({ id: p._id.toString(), url: publicUrl(p.key), position })),
+      photos: d.photos.map((p, position) => ({ id: p._id.toString(), url: listingPhotoUrl(p.key, d.status === 'published'), position })),
       views: d.views,
       moderationNote: d.moderationNote,
       createdAt: d.createdAt,

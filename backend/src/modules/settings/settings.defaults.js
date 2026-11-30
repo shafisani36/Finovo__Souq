@@ -83,6 +83,7 @@ Finovo Souq is a classifieds marketplace that connects buyers and sellers in Sau
 ## Messages and conduct
 - Use chat only to discuss ads. Spam, harassment, threats and scams are not allowed.
 - Do not ask for payment outside a safe, in-person deal.
+- Our safety team can read chats, including photos and voice messages, to stop scams and enforce these terms.
 
 ## Liability
 Finovo Souq is provided as it is. We are not responsible for the quality, safety or legality of items, the truth of ads, or the ability of users to complete a deal. Always follow our safety tips.
@@ -97,7 +98,7 @@ We may update these terms. The date at the top shows the latest version. Continu
 ## What we collect
 - **Account details:** your name, email address, optional phone number and city.
 - **Ads:** the text, details and photos you post. Photos are re-encoded on our servers, which removes location data.
-- **Messages:** chat messages, photos and voice notes you send to other users.
+- **Messages:** chat messages, photos and voice notes you send to other users. Messages you delete disappear from the chat but are kept for our safety team for 90 days.
 - **Technical data:** sign-in sessions and basic logs used to keep the service secure.
 
 ## How we use it
@@ -106,7 +107,7 @@ We may update these terms. The date at the top shows the latest version. Continu
 - To send important emails, such as password reset codes and account approval.
 
 ## What other users can see
-Buyers see your name, profile photo, city, member-since date and your live ads. **Your email address and phone number are never shown.** Chats are visible only to the two people in them; our team may review a conversation when it is reported.
+Buyers see your name, profile photo, city, member-since date and your live ads. **Your email address and phone number are never shown.** Chats are visible to the two people in them and to our safety team, who review conversations to stop scams and to handle reports.
 
 ## Sharing
 We do not sell your data. We share it only with service providers that help us run Finovo Souq (such as email delivery and hosting), or when the law requires it.

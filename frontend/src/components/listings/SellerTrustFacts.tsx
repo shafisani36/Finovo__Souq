@@ -2,6 +2,7 @@ import { BadgeCheck, CalendarDays, CheckCircle2, Layers, MessageCircle } from 'l
 import { Link } from 'react-router-dom';
 import type { SellerSummary, SellerTrust } from '../../types';
 import { formatDate, formatNumber } from '../../utils/format';
+import { Stars } from '../ui/Stars';
 import { t, tn } from '../../i18n';
 
 const SPEED: Record<NonNullable<SellerTrust['replySpeed']>, string> = {
@@ -22,6 +23,14 @@ export function SellerTrustFacts({ seller }: { seller: SellerSummary }) {
           <span>
             {t('Verified business ·')} <Link to={`/stores/${trust.business.slug}`}>{trust.business.name}</Link>
           </span>
+        </li>
+      )}
+      {trust && trust.rating.count > 0 && trust.rating.average !== null && (
+        <li className="trust-facts__rating">
+          <Stars rating={trust.rating.average} size={14} />
+          <Link to={`/sellers/${seller.id}#reviews`}>
+            <strong className="tabular">{trust.rating.average.toFixed(1)}</strong> · {tn(trust.rating.count, '{count} review', '{count} reviews', { count: formatNumber(trust.rating.count) })}
+          </Link>
         </li>
       )}
       <li>

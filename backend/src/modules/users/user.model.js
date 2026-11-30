@@ -1,6 +1,6 @@
 
 import mongoose from 'mongoose'
-import bcrypt from 'bcrypt'
+import { comparePassword, hashPassword } from '../../services/password.service.js'
 import { publicUrl } from '../../services/storage.service.js'
 
 const userSchema = new mongoose.Schema(
@@ -98,12 +98,12 @@ userSchema.index({ deletionRequestedAt: 1 }, { partialFilterExpression: { deleti
 userSchema.pre('save', async function () {
   if (!this.isModified('password')) return
 
-  this.password = await bcrypt.hash(this.password, 12)
+  this.password = await hashPassword(this.password)
 })
 
 // Compare entered password with hashed password
 userSchema.methods.comparePassword = async function (enteredPassword) {
-  return bcrypt.compare(enteredPassword, this.password)
+  return comparePassword(enteredPassword, this.password)
 }
 
 // Remove sensitive fields from JSON responses

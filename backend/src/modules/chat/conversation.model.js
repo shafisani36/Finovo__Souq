@@ -20,6 +20,15 @@ const conversationSchema = new mongoose.Schema(
     // A participant who blocks the other stops all new messages in this conversation
     blockedBy: { type: [mongoose.Schema.Types.ObjectId], default: [] },
     sellerRepliedAt: { type: Date, default: null },
+    // Safety review: messages with scam signs, and voice messages (which cannot be scanned), wait for the team
+    review: {
+      needed: { type: Boolean, default: false },
+      flags: { type: Number, default: 0 },
+      voiceNotes: { type: Number, default: 0 },
+      lastFlagAt: { type: Date, default: null },
+      reviewedAt: { type: Date, default: null },
+      reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    },
   },
   { timestamps: true }
 )
@@ -28,6 +37,7 @@ const conversationSchema = new mongoose.Schema(
 conversationSchema.index({ listing: 1, buyer: 1 }, { unique: true })
 conversationSchema.index({ buyer: 1, 'lastMessage.at': -1 })
 conversationSchema.index({ seller: 1, 'lastMessage.at': -1 })
+conversationSchema.index({ 'review.needed': 1, 'lastMessage.at': -1 })
 
 /** "buyer" or "seller" for a participant, or null for anyone else */
 conversationSchema.methods.roleOf = function (userId) {

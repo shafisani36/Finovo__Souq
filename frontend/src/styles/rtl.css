@@ -91,3 +91,12 @@ html[lang='ar'] body * {
 [dir='rtl'] input[type='email'] {
   unicode-bidi: plaintext;
 }
+
+/* Unread notifications fade from the start side */
+html[dir='rtl'] .notif__item.is-unread {
+  background: linear-gradient(270deg, var(--color-primary-tint), var(--color-surface) 45%);
+}
+
+html[dir='rtl'] .table tr.is-attention td:first-child {
+  background: linear-gradient(270deg, var(--color-warning-soft), transparent 40%);
+}

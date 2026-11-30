@@ -6,6 +6,8 @@ import type { AppNotification, Conversation, Message } from '../../types';
 export interface ServerEvents {
   'message:new': { message: Message; conversation: Conversation };
   'message:deleted': { message: Message; conversation: Conversation };
+  /** An offer was accepted, declined or withdrawn */
+  'message:updated': { message: Message; conversation: Conversation };
   'conversation:read': { conversationId: string; readerId: string; readAt: string; conversation: Conversation };
   'conversation:updated': { conversation: Conversation };
   typing: { conversationId: string; userId: string };

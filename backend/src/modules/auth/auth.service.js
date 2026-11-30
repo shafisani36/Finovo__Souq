@@ -13,7 +13,10 @@ import {
     rotateSessionToken,
 } from '../../services/session.service.js'
 
-import { env } from '../../config/env.js'
+import redis from '../../config/redis.js'
+import { disconnectUser } from '../../realtime/socket.js'
+import { comparePassword } from '../../services/password.service.js'
+import ApiError from '../../utils/ApiError.js'
 import { notify } from '../../services/notification.service.js'
 
 const createAuthTokens = async (user, req) => {
@@ -57,9 +60,7 @@ export const registerUser = async (data, req) => {
   })
 
   if (existingUser) {
-    const error = new Error('Email is already registered')
-    error.statusCode = 409
-    throw error
+    throw new ApiError(409, 'Email is already registered')
   }
 
   const isSeller = accountType === 'seller'
@@ -92,32 +93,31 @@ export const registerUser = async (data, req) => {
   }
 }
 
+// Per-account limit on wrong passwords, on top of the per-address limit, so a password cannot be guessed from many addresses
+export const MAX_FAILED_LOGINS = 10
+const FAILED_LOGIN_WINDOW_SECONDS = 15 * 60
+export const failedLoginKey = (email) => `login-fail:${email}`
+
 export const loginUser = async (data, req) => {
   const email = data.email.toLowerCase().trim()
+  const failures = Number(await redis.get(failedLoginKey(email))) || 0
+  if (failures >= MAX_FAILED_LOGINS) throw new ApiError(429, 'Too many wrong passwords for this account. Try again in 15 minutes or reset your password.')
 
   const user = await User.findOne({ email }).select('+password')
-
-  if (!user) {
-    const error = new Error('Invalid email or password')
-    error.statusCode = 401
-    throw error
+  // Always compared, even for an unknown email, so the answer time does not reveal which emails exist
+  const passwordMatches = await comparePassword(data.password, user?.password)
+  if (!user || !passwordMatches) {
+    // The window starts at the first wrong password and is not extended by later ones
+    await redis.multi().set(failedLoginKey(email), 0, 'EX', FAILED_LOGIN_WINDOW_SECONDS, 'NX').incr(failedLoginKey(email)).exec()
+    throw new ApiError(401, 'Invalid email or password')
   }
-
-  const isPasswordValid = await user.comparePassword(data.password)
-
-  if (!isPasswordValid) {
-    const error = new Error('Invalid email or password')
-    error.statusCode = 401
-    throw error
-  }
+  await redis.del(failedLoginKey(email))
 
   // Checked after the password, so the account state is only shown to its owner
   if (user.status !== 'active') {
-    const error = new Error(user.status === 'pending'
+    throw new ApiError(403, user.status === 'pending'
       ? 'Your seller account is waiting for admin approval. We will email you once it is approved.'
       : 'Your account is suspended')
-    error.statusCode = 403
-    throw error
   }
 
   const tokens = await createAuthTokens(user, req)
@@ -133,9 +133,7 @@ export const logoutUser = async (sessionId, userId) => {
   const session = await revokeSession(sessionId, userId)
 
   if (!session) {
-    const error = new Error('Session not found or already revoked')
-    error.statusCode = 404
-    throw error
+    throw new ApiError(404, 'Session not found or already revoked')
   }
 
   return {
@@ -146,6 +144,7 @@ export const logoutUser = async (sessionId, userId) => {
 
 export const logoutAllDevices = async (userId) => {
   await revokeAllUserSessions(userId)
+  disconnectUser(userId)
 
   return {
     message: 'All sessions revoked successfully',
@@ -156,9 +155,7 @@ export const logoutAllDevices = async (userId) => {
 
 export const refreshUserTokens = async (refreshToken) => {
   if (!refreshToken) {
-    const error = new Error('Refresh token is required')
-    error.statusCode = 401
-    throw error
+    throw new ApiError(401, 'Refresh token is required')
   }
 
   let payload
@@ -166,17 +163,13 @@ export const refreshUserTokens = async (refreshToken) => {
   try {
     payload = verifyRefreshToken(refreshToken)
   } catch {
-    const error = new Error('Invalid or expired refresh token')
-    error.statusCode = 401
-    throw error
+    throw new ApiError(401, 'Invalid or expired refresh token')
   }
 
   const user = await User.findById(payload.sub)
 
   if (!user || user.status !== 'active') {
-    const error = new Error('User not found or inactive')
-    error.statusCode = 401
-    throw error
+    throw new ApiError(401, 'User not found or inactive')
   }
 
   const newRefreshToken = generateRefreshToken(
@@ -196,9 +189,7 @@ export const refreshUserTokens = async (refreshToken) => {
   )
 
   if (!rotated) {
-    const error = new Error('Refresh token is invalid or already used')
-    error.statusCode = 401
-    throw error
+    throw new ApiError(401, 'Refresh token is invalid or already used')
   }
 
   const accessToken = generateAccessToken(

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { Router } from 'express'
-import { isValidObjectId } from 'mongoose'
+import mongoose, { isValidObjectId } from 'mongoose'
 import authenticate, { optionalAuthenticate } from '../../middleware/authenticate.js'
 import authorize from '../../middleware/authorize.js'
 import { listingPhotosUpload } from '../../middleware/upload.js'
@@ -11,9 +11,11 @@ import { getSettings } from '../settings/settings.service.js'
 import asyncHandler from '../../utils/asyncHandler.js'
 import ApiResponse from '../../utils/ApiResponse.js'
 import ApiError from '../../utils/ApiError.js'
-import { escapeRegex, getPagination, paginated, toText } from '../../utils/pagination.js'
-import { publicUrl, saveImage, removeFile } from '../../services/storage.service.js'
+import { escapeRegex, getPagination, paginated, pick, toText } from '../../utils/pagination.js'
+import { absolutePath, LISTING_PHOTO_FOLDER, listingPhotoKey, publicUrl, saveImage, removeFile } from '../../services/storage.service.js'
 import { getSellerTrust } from './seller.trust.js'
+import { getPriceInsight } from './listing.priceInsight.js'
+import Follow from '../follows/follow.model.js'
 import Listing, { LOCKED_STATUSES, PUBLIC_FILTER } from './listing.model.js'
 import DailyStat from './dailyStat.model.js'
 import { toListingView, toListingViews } from './listing.view.js'
@@ -51,10 +53,23 @@ searchRouter.get('/listings', asyncHandler(async (req, res) => {
 
   const pagination = getPagination(req.query)
   const [docs, total] = await Promise.all([
-    Listing.find(filter).sort(SORTS[req.query.sort] ?? SORTS.newest).skip(pagination.skip).limit(pagination.pageSize),
+    Listing.find(filter).sort(pick(SORTS, req.query.sort) ?? SORTS.newest).skip(pagination.skip).limit(pagination.pageSize),
     Listing.countDocuments(filter),
   ])
   res.json(new ApiResponse(200, paginated(await toListingViews(docs), total, pagination)))
+}))
+
+// Live ads per city, for the map; the cities list is short, so this is one small grouping query
+searchRouter.get('/cities', asyncHandler(async (req, res) => {
+  const tree = await getCategoryTree()
+  const category = await findCategory(toText(req.query.category))
+  const hiddenBranches = tree.ordered.filter((n) => !n.ownActive).map((n) => n.id)
+  const match = { ...PUBLIC_FILTER }
+  if (category) match.categoryPath = hiddenBranches.length ? { $eq: category.id, $nin: hiddenBranches } : category.id
+  else if (hiddenBranches.length) match.categoryPath = { $nin: hiddenBranches }
+  const rows = await Listing.aggregate([{ $match: match }, { $group: { _id: '$city', count: { $sum: 1 } } }, { $sort: { count: -1 } }])
+  res.set('Cache-Control', 'public, max-age=300')
+  res.json(new ApiResponse(200, rows.map((r) => ({ city: r._id, count: r.count }))))
 }))
 
 /**
@@ -82,13 +97,30 @@ const attributeFilters = (category, query) => {
 export const sellerRouter = Router()
 
 // Only what a buyer needs to trust a seller: never email, phone or account status
-sellerRouter.get('/:id', asyncHandler(async (req, res) => {
+sellerRouter.get('/:id', optionalAuthenticate, asyncHandler(async (req, res) => {
   const seller = isValidObjectId(req.params.id)
     ? await User.findOne({ _id: req.params.id, role: 'user', accountType: 'seller', status: 'active' }).select('name city avatarKey createdAt')
     : null
   if (!seller) throw ApiError.notFound('This seller could not be found')
 
-  const [activeListings, trust] = await Promise.all([Listing.countDocuments({ ...PUBLIC_FILTER, seller: seller._id }), getSellerTrust(seller._id)])
+  const [activeListings, trust, followers, following, categoryRows, tree] = await Promise.all([
+    Listing.countDocuments({ ...PUBLIC_FILTER, seller: seller._id }),
+    getSellerTrust(seller._id),
+    Follow.countDocuments({ seller: seller._id }),
+    req.user ? Follow.exists({ follower: req.user.id, seller: seller._id }) : null,
+    // What the seller usually sells, from live and sold ads
+    Listing.aggregate([
+      { $match: { seller: seller._id, status: 'published' } },
+      { $group: { _id: { $arrayElemAt: ['$categoryPath', 0] }, count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 3 },
+    ]),
+    getCategoryTree(),
+  ])
+  const topCategories = categoryRows
+    .map((row) => tree.nodes.get(row._id))
+    .filter((node) => node?.isActive)
+    .map((node) => ({ id: node.id, name: node.name, nameAr: node.nameAr, slug: node.slug }))
   res.json(new ApiResponse(200, {
     id: seller.id,
     name: seller.name,
@@ -97,6 +129,9 @@ sellerRouter.get('/:id', asyncHandler(async (req, res) => {
     memberSince: seller.createdAt,
     activeListings,
     trust,
+    followers,
+    following: Boolean(following),
+    topCategories,
   }))
 }))
 
@@ -120,6 +155,18 @@ const respond = async (res, listing, message, status = 200) => {
   res.status(status).json(new ApiResponse(status, await toListingView(listing), message))
 }
 
+// The seller's own numbers: ads per status and views across all their ads
+router.get('/mine/summary', authenticate, authorize('user'), asyncHandler(async (req, res) => {
+  const rows = await Listing.aggregate([
+    { $match: { seller: new mongoose.Types.ObjectId(req.user.id) } },
+    { $group: { _id: '$status', count: { $sum: 1 }, views: { $sum: '$views' } } },
+  ])
+  res.json(new ApiResponse(200, {
+    byStatus: Object.fromEntries(rows.map((r) => [r._id, r.count])),
+    views: rows.reduce((sum, r) => sum + r.views, 0),
+  }))
+}))
+
 router.get('/mine', authenticate, authorize('user'), asyncHandler(async (req, res) => {
   const filter = { seller: req.user.id }
   if (req.query.status && req.query.status !== 'all') filter.status = toText(req.query.status)
@@ -129,6 +176,23 @@ router.get('/mine', authenticate, authorize('user'), asyncHandler(async (req, re
     Listing.countDocuments(filter),
   ])
   res.json(new ApiResponse(200, paginated(await toListingViews(docs), total, pagination)))
+}))
+
+// Several live ads at once, in the order asked, for comparing ads and "recently viewed"; does not count views
+const MAX_BY_IDS = 12
+router.get('/by-ids', asyncHandler(async (req, res) => {
+  const ids = [...new Set(toText(req.query.ids).split(',').map((id) => id.trim()).filter(isValidObjectId))].slice(0, MAX_BY_IDS)
+  if (!ids.length) return res.json(new ApiResponse(200, []))
+  const docs = await Listing.find({ _id: { $in: ids }, status: 'published' })
+  const byId = new Map(docs.map((d) => [d.id, d]))
+  res.json(new ApiResponse(200, await toListingViews(ids.map((id) => byId.get(id)).filter(Boolean))))
+}))
+
+router.get('/:id/price-insight', asyncHandler(async (req, res) => {
+  const listing = isValidObjectId(req.params.id) ? await Listing.findOne({ _id: req.params.id, status: 'published' }).select('categoryId listingType price city attributes').lean() : null
+  if (!listing) throw ApiError.notFound('This ad could not be found')
+  res.set('Cache-Control', 'public, max-age=600')
+  res.json(new ApiResponse(200, await getPriceInsight(listing)))
 }))
 
 router.get('/:id', optionalAuthenticate, asyncHandler(async (req, res) => {
@@ -198,7 +262,7 @@ router.post('/:id/photos', authenticate, authorize('user'), uploadLimiter, listi
 
   const saved = []
   try {
-    for (const file of files) saved.push(await saveImage(file.buffer, 'public/listings', 'listing'))
+    for (const file of files) saved.push(await saveImage(file.buffer, LISTING_PHOTO_FOLDER, 'listing'))
   } catch (error) {
     await Promise.all(saved.map((s) => removeFile(s.key)))
     throw error
@@ -281,3 +345,18 @@ router.patch('/:id/availability', authenticate, authorize('user'), asyncHandler(
 }))
 
 export default router
+
+/* ---------- Photos of live ads ---------- */
+// Mounted at /api/v1/files/listings: the file is sent only while its ad is live, so hiding an ad hides its photos too
+export const listingPhotoRouter = Router()
+
+listingPhotoRouter.get('/:file', asyncHandler(async (req, res) => {
+  const key = listingPhotoKey(req.params.file)
+  const live = key && (await Listing.exists({ 'photos.key': key, status: 'published' }))
+  if (!live) throw ApiError.notFound('Photo not found')
+  // Short cache, so a photo stops loading soon after its ad is hidden
+  res.set('Cache-Control', 'public, max-age=600')
+  res.sendFile(absolutePath(key), (error) => {
+    if (error && !res.headersSent) res.status(404).json({ success: false, message: 'Photo not found' })
+  })
+}))

@@ -2,7 +2,7 @@
 .card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: 16px;
   padding: var(--space-5);
   box-shadow: var(--shadow-card);
 }
@@ -65,8 +65,12 @@
   background: var(--color-surface-raised);
   color: var(--color-text);
   box-shadow: none;
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast),
-    box-shadow var(--transition-fast), transform var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
 }
 
 .btn:hover:not(:disabled) {
@@ -193,7 +197,10 @@
   background: var(--color-surface-raised);
   color: var(--color-text-secondary);
   box-shadow: none;
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .icon-btn:hover:not(:disabled) {
@@ -296,7 +303,10 @@
   box-shadow: none;
   font-size: var(--text-base);
   color: var(--color-text);
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
 }
 
 .input::placeholder,
@@ -437,7 +447,10 @@
   font-size: var(--text-base);
   color: var(--color-text);
   text-align: start;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
 }
 
 .dropdown-select__trigger:hover:not(:disabled) {
@@ -489,7 +502,9 @@
 .dropdown-select__chevron {
   flex-shrink: 0;
   color: var(--color-text-muted);
-  transition: transform var(--transition-fast), color var(--transition-fast);
+  transition:
+    transform var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .dropdown-select.is-open .dropdown-select__chevron {
@@ -599,7 +614,10 @@
   font-weight: 600;
   color: var(--color-text-secondary);
   white-space: nowrap;
-  transition: background var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .segmented__item:hover {
@@ -709,7 +727,10 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-text-secondary);
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .chip:hover {
@@ -1034,7 +1055,10 @@ td.table__actions > * + * {
   font-weight: 600;
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .pagination__page:hover:not(:disabled) {
@@ -1206,7 +1230,10 @@ td.table__actions > * + * {
   border: 1px solid var(--color-field-border);
   border-radius: var(--radius-sm);
   background: var(--color-field-bg);
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    background var(--transition-fast);
 }
 
 .otp__input:focus {
@@ -1269,7 +1296,9 @@ td.table__actions > * + * {
   color: var(--color-text);
   text-align: start;
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 
 .promo-package svg {
@@ -1317,7 +1346,9 @@ td.table__actions > * + * {
   color: var(--color-text);
   background: transparent;
   cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
 }
 
 .lang-switch:hover {

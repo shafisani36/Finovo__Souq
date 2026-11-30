@@ -7,6 +7,8 @@ const compactFormatter = new Intl.NumberFormat(locale, { notation: 'compact', ma
 const dateFormatter = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 const shortDateFormatter = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
 const timeFormatter = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' });
+const weekdayFormatter = new Intl.DateTimeFormat(locale, { weekday: 'long' });
+const numericDateFormatter = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'numeric', year: '2-digit' });
 
 export function formatNumber(value: number): string {
   return numberFormatter.format(value);
@@ -33,6 +35,30 @@ export function formatShortDate(iso: string): string {
 
 export function formatTime(iso: string): string {
   return timeFormatter.format(new Date(iso));
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysAgo = (iso: string) => {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return Math.ceil((start.getTime() - new Date(iso).getTime()) / DAY_MS);
+};
+
+/** Inbox time: "5:54 PM" today, then "Yesterday", the weekday this week, and a short date after that */
+export function formatChatTime(iso: string): string {
+  const days = daysAgo(iso);
+  if (days <= 0) return formatTime(iso);
+  if (days === 1) return t('Yesterday');
+  if (days < 7) return weekdayFormatter.format(new Date(iso));
+  return numericDateFormatter.format(new Date(iso));
+}
+
+/** Heading above a day of messages: "Today", "Yesterday" or the full date */
+export function formatChatDay(iso: string): string {
+  const days = daysAgo(iso);
+  if (days <= 0) return t('Today');
+  if (days === 1) return t('Yesterday');
+  return formatDate(iso);
 }
 
 export function formatRelative(iso: string): string {
